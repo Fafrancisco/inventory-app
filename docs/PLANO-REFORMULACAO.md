@@ -26,3 +26,11 @@ A primeira versão dá prioridade ao inventário e à lista de compras, partilha
 5. Completar compras, gestão de artigos e membros, e testar com duas contas e dois dispositivos.
 6. Preparar pipeline, assinatura e primeiro APK de piloto; só depois planear distribuição e publicação.
 7. Avaliar o regresso das receitas após estabilizar inventário e compras.
+
+## Base partilhada em desenvolvimento
+
+A migração em `supabase/migrations/` cria casas, membros, artigos e movimentos, além de convites de utilização única com validade de 24 horas. As leituras são limitadas por pertença; as operações de criação e alteração usam identificadores de pedido. A app pode iniciar sessão Google, criar ou aceitar uma casa, carregar artigos e atualizar quantidades. O modo local continua isolado; não há migração automática entre os dois.
+
+Para ensaiar, criar um projeto Supabase de desenvolvimento separado, rever e aplicar a migração, configurar Google OAuth e o endereço `aminhacasa://auth/callback`, e preencher os dois valores públicos em `mobile/.env` a partir de `.env.example`. Nunca usar a chave de serviço no cliente. O esquema Android é provisório até à escolha de um identificador definitivo e a configuração de assinatura. Testar OAuth num development build ou APK, não assumir que o Expo Go valida o callback da app.
+
+Os testes SQL simulam Auth num PostgreSQL isolado; não aplicar `supabase/tests/bootstrap.sql` num projeto Supabase. Passam por isolamento, convite único, idempotência e stock não negativo. Não substituem testes num projeto Supabase real, concorrência entre dispositivos, teste de OAuth, auditoria de permissões e ensaio de recuperação de rede. Uma operação pendente fica associada à conta; erros de confirmação continuam pendentes até reconciliação, incluindo rejeições definitivas. Não utilizar dados reais antes de resolver este fluxo e validar a segurança e distribuição.
