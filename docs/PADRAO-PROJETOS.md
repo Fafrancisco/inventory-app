@@ -28,3 +28,7 @@ Este documento reúne decisões da Família em Pontos e desta aplicação. É um
 ## Aplicação deste repositório
 
 A primeira implementação em `mobile/` usa Expo e tem testes de domínio. `supabase/` contém migrações e testes isolados. O workflow de APK é manual e depende de credenciais próprias de teste. Falta validar autenticação Google e RLS num projeto real, verificar a APK assinada, testar dois dispositivos e decidir a configuração definitiva de produção. O serviço web antigo não herda automaticamente as proteções do backend novo.
+
+## Verificação de dependências em 8 de dezembro de 2026
+
+O `npm audit` reportou na aplicação web anterior 22 vulnerabilidades: 2 críticas, 9 altas e 11 moderadas; entre as dependências afetadas está o Next.js. Esta verificação não demonstra explorabilidade por si só, mas o serviço antigo não deve ser exposto sem atualização e nova validação. Na app móvel, o mesmo comando reportou 3 vulnerabilidades moderadas, sem altas ou críticas; a correção sugerida pelo npm implicava mudar de versão principal do Expo, pelo que não foi aplicada automaticamente. Rever as cadeias de dependências e executar novamente o audit antes da distribuição.
