@@ -27,3 +27,15 @@ do $$ begin
  if exists(select 1 from public.inventory_items) then raise exception 'nonmember can read inventory'; end if;
 end $$;
 reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+select public.manage_inventory_item(current_setting('test.hid')::uuid,current_setting('test.iid')::uuid,'Arroz integral',2,'kg','Armário',false,'40000000-0000-0000-0000-000000000001');
+select public.manage_inventory_item(current_setting('test.hid')::uuid,current_setting('test.iid')::uuid,'Arroz integral',2,'kg','Armário',false,'40000000-0000-0000-0000-000000000001');
+do $$ begin if (select name from public.inventory_items where id=current_setting('test.iid')::uuid) <> 'Arroz integral' then raise exception 'edit failed'; end if; end $$;
+select public.manage_inventory_item(current_setting('test.hid')::uuid,current_setting('test.iid')::uuid,null,null,null,null,true,'40000000-0000-0000-0000-000000000002');
+select public.manage_inventory_item(current_setting('test.hid')::uuid,current_setting('test.iid')::uuid,null,null,null,null,true,'40000000-0000-0000-0000-000000000002');
+do $$ begin
+ if not exists(select 1 from public.inventory_movements where item_id=current_setting('test.iid')::uuid) then raise exception 'archive lost history'; end if;
+ begin perform public.adjust_inventory(current_setting('test.hid')::uuid,current_setting('test.iid')::uuid,1,'30000000-0000-0000-0000-000000000004'); raise exception 'archived stock changed'; exception when raise_exception then if sqlerrm='archived stock changed' then raise; end if; end;
+end $$;
+reset role;
