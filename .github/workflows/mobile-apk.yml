@@ -1,0 +1,56 @@
+name: Android pilot APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Require development environment configuration
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.INVENTORY_DEV_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.INVENTORY_DEV_SUPABASE_ANON_KEY }}
+          KEYSTORE_BASE64: ${{ secrets.INVENTORY_ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.INVENTORY_ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.INVENTORY_ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.INVENTORY_ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$EXPO_PUBLIC_SUPABASE_URL" && test -n "$EXPO_PUBLIC_SUPABASE_ANON_KEY"
+          test -n "$KEYSTORE_BASE64" && test -n "$ANDROID_KEYSTORE_PASSWORD" && test -n "$ANDROID_KEY_ALIAS" && test -n "$ANDROID_KEY_PASSWORD"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/inventory-release.keystore"
+      - run: npx expo prebuild --platform android --no-install
+      - run: python3 scripts/sign-android.py
+      - name: Build signed pilot APK
+        working-directory: mobile/android
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.INVENTORY_DEV_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.INVENTORY_DEV_SUPABASE_ANON_KEY }}
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/inventory-release.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.INVENTORY_ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.INVENTORY_ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.INVENTORY_ANDROID_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inventory-pilot-apk
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,38 @@
+import * as Crypto from 'expo-crypto';
+import * as SecureStore from 'expo-secure-store';
+import { supabase } from './auth';
+import { isDefinitiveFirstRejection } from './command-result';
+
+const pendingKey = 'inventory-pending-command-v1';
+type Kind = 'create_household' | 'create_inventory_item' | 'adjust_inventory' | 'manage_inventory_item';
+type Command = { kind: Kind; args: Record<string, unknown>; userId: string };
+let busy = false;
+function client() { if (!supabase) throw new Error('Configura o Supabase de desenvolvimento.'); return supabase; }
+function checked<T>(result: { data:T; error: {message:string}|null }): T { if (result.error) throw new Error(result.error.message); return result.data; }
+export async function households() { return checked(await client().from('households').select('id,name').order('name')) ?? []; }
+export async function inventory(household:string) { return checked(await client().from('inventory_items').select('id,name,quantity,minimum,unit,location').eq('household_id',household).is('archived_at',null).order('name')) ?? []; }
+export async function members(household:string):Promise<{user_id:string;display_name:string}[]> { return checked(await client().rpc('inventory_member_names',{p_household:household})) ?? []; }
+export async function removeMember(household:string,user:string) { checked(await client().rpc('remove_inventory_member',{p_household:household,p_user:user})); }
+export async function invite(household:string) { return checked(await client().rpc('create_inventory_invite',{p_household:household})) as string; }
+export async function accept(token:string) { return checked(await client().rpc('accept_inventory_invite',{p_token:token.trim()})) as string; }
+export async function pending():Promise<Command|null> { const value=await SecureStore.getItemAsync(pendingKey); return value ? JSON.parse(value) as Command : null; }
+export async function command(kind:Kind,args:Record<string,unknown>,retry=false) {
+ if(busy) throw new Error('Aguarda pela operação em curso.');
+ busy=true;
+ try {
+  const previous=await pending();
+  if(previous&&!retry) throw new Error('Existe uma operação por confirmar. Tenta novamente primeiro.');
+  const {data,error}=await client().auth.getSession();
+  if(error || !data.session) throw new Error('Inicia sessão novamente.');
+  const current:Command|null=retry ? previous : {kind,args:{...args,p_request_id:Crypto.randomUUID()},userId:data.session.user.id};
+  if(!current || current.userId!==data.session.user.id) throw new Error('Inicia sessão com a conta que começou a operação.');
+  await SecureStore.setItemAsync(pendingKey,JSON.stringify(current));
+  const result=await client().rpc(current.kind,current.args);
+  if(result.error) {
+   if(isDefinitiveFirstRejection(retry,result.error.code)) { await SecureStore.deleteItemAsync(pendingKey); throw new Error('Operação recusada. Atualiza os dados e verifica os valores.'); }
+   throw new Error('Não foi possível confirmar a operação. Verifica a ligação e tenta novamente.');
+  }
+  await SecureStore.deleteItemAsync(pendingKey);
+  return result.data;
+ } finally { busy=false; }
+}

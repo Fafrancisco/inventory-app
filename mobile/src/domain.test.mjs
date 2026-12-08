@@ -1,0 +1,17 @@
+import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import { needsShopping, parseQuantity, quantityAfterChange } from './domain.ts';
+
+test('compras inclui o mínimo e exclui quantidades acima', () => {
+  const item = { id:'1', name:'Arroz', quantity:1, minimum:1, unit:'kg', location:'Despensa' };
+  assert.equal(needsShopping(item), true);
+  assert.equal(needsShopping({...item, quantity:1.001}), false);
+});
+test('quantidades não são negativas e respeitam três casas decimais', () => {
+  assert.equal(quantityAfterChange(0.5,-1), 0);
+  assert.equal(quantityAfterChange(0.1,0.2), 0.3);
+});
+test('valida entrada decimal portuguesa e rejeita valores inválidos', () => {
+  assert.equal(parseQuantity('1,250'), 1.25);
+  for (const invalid of ['', '-1', '1.2345', '12abc', 'Infinity']) assert.equal(parseQuantity(invalid), null);
+});
