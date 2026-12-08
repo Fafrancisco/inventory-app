@@ -40,4 +40,6 @@ jobs:
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/bootstrap.sql
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208105319_shared_inventory.sql
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208110319_item_management.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208112224_household_members.sql
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/security.sql
+      - run: bash supabase/tests/concurrency.sh

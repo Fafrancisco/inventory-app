@@ -11,6 +11,8 @@ function client() { if (!supabase) throw new Error('Configura o Supabase de dese
 function checked<T>(result: { data:T; error: {message:string}|null }): T { if (result.error) throw new Error(result.error.message); return result.data; }
 export async function households() { return checked(await client().from('households').select('id,name').order('name')) ?? []; }
 export async function inventory(household:string) { return checked(await client().from('inventory_items').select('id,name,quantity,minimum,unit,location').eq('household_id',household).is('archived_at',null).order('name')) ?? []; }
+export async function members(household:string):Promise<{user_id:string;display_name:string}[]> { return checked(await client().rpc('inventory_member_names',{p_household:household})) ?? []; }
+export async function removeMember(household:string,user:string) { checked(await client().rpc('remove_inventory_member',{p_household:household,p_user:user})); }
 export async function invite(household:string) { return checked(await client().rpc('create_inventory_invite',{p_household:household})) as string; }
 export async function accept(token:string) { return checked(await client().rpc('accept_inventory_invite',{p_token:token.trim()})) as string; }
 export async function pending():Promise<Command|null> { const value=await SecureStore.getItemAsync(pendingKey); return value ? JSON.parse(value) as Command : null; }
