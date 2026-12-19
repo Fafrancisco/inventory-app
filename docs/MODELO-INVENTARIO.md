@@ -26,3 +26,5 @@ Construir esquema inicial e operações transacionais, testes de isolamento e co
 ## Ambiente de desenvolvimento
 
 Existe um projeto Supabase dedicado chamado `inventory-app-dev`, na região Frankfurt. O esquema versionado até `20261219122000` foi aplicado ao projeto vazio. O painel identifica a branch principal do projeto como produção, embora este projeto esteja destinado a desenvolvimento. A API Vercel, o acesso Google e os testes com duas contas ainda não estão configurados ou validados.
+
+O projeto Vercel `inventory-app-dev` foi criado em `ff-hub`. As variáveis `SUPABASE_URL` e `SUPABASE_ANON_KEY` estão configuradas para Preview. A API ainda não foi publicada nem validada de ponta a ponta. A chave pública é usada com o token do utilizador, sem chave de serviço.
