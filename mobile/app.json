@@ -24,6 +24,7 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      ["expo-camera", {"cameraPermission": "Permite usar a câmara para ler códigos de barras.", "recordAudioAndroid": false}],
       "expo-sqlite",
       "expo-secure-store",
       "expo-web-browser"

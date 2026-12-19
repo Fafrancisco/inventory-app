@@ -1,3 +1,4 @@
+import { productsForItem } from './storage';
 import { ItemIcon } from './item-icon';
 import React, { useState } from 'react';
 import {
@@ -202,6 +203,30 @@ export function ItemEditor({
                 </View>
               </>
             )}
+            {local &&
+              item &&
+              !changing &&
+              productsForItem(item.id).length > 0 && (
+                <View style={s.note}>
+                  <Text style={s.name}>Produtos associados</Text>
+                  {productsForItem(item.id).map((product) => (
+                    <Text key={product.barcode} style={s.body}>
+                      {[
+                        product.name,
+                        product.brand,
+                        product.size,
+                        product.barcode,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Text>
+                  ))}
+                  <Text style={s.small}>
+                    A quantidade é registada por artigo. O detalhe não indica
+                    quantas embalagens de cada marca estão disponíveis.
+                  </Text>
+                </View>
+              )}
             {item && !changing && (
               <Pressable
                 accessibilityRole="button"

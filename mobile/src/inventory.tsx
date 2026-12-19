@@ -33,6 +33,7 @@ type Props = Operations & {
   refresh?: () => void;
   local?: boolean;
   failed?: boolean;
+  onScan?: () => void;
 };
 export function Inventory({
   items,
@@ -45,6 +46,7 @@ export function Inventory({
   refresh,
   local = false,
   failed,
+  onScan,
   ...actions
 }: Props) {
   const [tab, setTab] = useState(0);
@@ -81,6 +83,14 @@ export function Inventory({
         <Text accessibilityRole="header" style={[s.title, s.grow]}>
           {tabs[tab][0]}
         </Text>
+        {!tab && onScan && (
+          <Tool
+            icon="barcode-scan"
+            label="Ler código de barras"
+            disabled={disabled}
+            onPress={onScan}
+          />
+        )}
         {!tab && items.length > 0 && (
           <Tool
             icon="plus"
