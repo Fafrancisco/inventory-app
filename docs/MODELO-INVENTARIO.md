@@ -22,3 +22,7 @@ O catálogo comercial não contém dados pessoais. Associações, lotes, movimen
 ## Implementação pendente
 
 Construir esquema inicial e operações transacionais, testes de isolamento e concorrência, base local e integração da interface. A função de resumo em `mobile/src/product-model.ts` é uma primeira peça de domínio e ainda não está ligada à aplicação. Não representa stock de embalagens abertas.
+
+## Ambiente de desenvolvimento
+
+Existe um projeto Supabase dedicado chamado `inventory-app-dev`, na região Frankfurt. O esquema versionado até `20261219122000` foi aplicado ao projeto vazio. O painel identifica a branch principal do projeto como produção, embora este projeto esteja destinado a desenvolvimento. A API Vercel, o acesso Google e os testes com duas contas ainda não estão configurados ou validados.
