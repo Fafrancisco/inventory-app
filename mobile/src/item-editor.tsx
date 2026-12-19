@@ -1,3 +1,4 @@
+import { ItemIcon } from './item-icon';
 import React, { useState } from 'react';
 import {
   Alert,
@@ -121,7 +122,10 @@ export function ItemEditor({
             {changing && item ? (
               <>
                 <View style={s.note}>
-                  <Text style={s.name}>{item.name}</Text>
+                  <View style={s.row}>
+                    <ItemIcon name={item.name} />
+                    <Text style={[s.name, s.grow]}>{item.name}</Text>
+                  </View>
                   <Text style={s.body}>
                     Em casa · {decimal(item.quantity)} {item.unit} / Mínimo ·{' '}
                     {decimal(item.minimum)} {item.unit}

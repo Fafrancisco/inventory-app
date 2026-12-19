@@ -1,3 +1,4 @@
+import { ItemIcon } from './item-icon';
 import React, { useState, useMemo } from 'react';
 import {
   ActivityIndicator,
@@ -102,7 +103,7 @@ export function Inventory({
     const lowStock = needsShopping(item);
     const count = decimal(item.quantity);
     const narrow =
-      width < 340 ||
+      width < 360 ||
       fontScale > 1.45 ||
       count.length > 5 ||
       item.unit.length > 6;
@@ -135,22 +136,25 @@ export function Inventory({
           disabled={disabled}
           onPress={edit}
           style={({ pressed }) => [
-            s.stack,
+            s.row,
             !narrow && s.grow,
             pressed && s.faded,
           ]}
         >
-          <Text style={s.name}>{item.name}</Text>
-          <Text style={s.small}>
-            {item.location ? item.location + ' · ' : ''}
-            {shopping ? count + ' ' + item.unit + ' · ' : ''}Mín.{' '}
-            {decimal(item.minimum)} {item.unit}
-          </Text>
-          {lowStock && !shopping && (
-            <Text style={v.flag}>
-              {item.quantity === 0 ? 'Esgotado' : 'A repor'}
+          <ItemIcon name={item.name} />
+          <View style={[s.grow, s.stack]}>
+            <Text style={s.name}>{item.name}</Text>
+            <Text style={s.small}>
+              {item.location ? item.location + ' · ' : ''}
+              {shopping ? count + ' ' + item.unit + ' · ' : ''}Mín.{' '}
+              {decimal(item.minimum)} {item.unit}
             </Text>
-          )}
+            {lowStock && !shopping && (
+              <Text style={v.flag}>
+                {item.quantity === 0 ? 'Esgotado' : 'A repor'}
+              </Text>
+            )}
+          </View>
         </Pressable>
         {shopping ? (
           <Button
