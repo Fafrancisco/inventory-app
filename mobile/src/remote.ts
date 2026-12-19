@@ -10,7 +10,8 @@ type Kind =
   | 'create_inventory_item'
   | 'adjust_inventory'
   | 'manage_inventory_item'
-  | 'add_scanned_product';
+  | 'add_scanned_product'
+  | 'create_scanned_item';
 type Command = { kind: Kind; args: Record<string, unknown>; userId: string };
 let busy = false;
 function client() {
@@ -40,9 +41,24 @@ export async function inventory(household: string) {
     ) ?? []
   );
 }
-export async function scannedProduct(household:string,barcode:string) {
- const row=checked(await client().from('household_products').select('barcode,name,brand,package_label,item_id').eq('household_id',household).eq('barcode',barcode).maybeSingle());
- return row ? {barcode:row.barcode,name:row.name,brand:row.brand,size:row.package_label,itemId:row.item_id} : null;
+export async function scannedProduct(household: string, barcode: string) {
+  const row = checked(
+    await client()
+      .from('household_products')
+      .select('barcode,name,brand,package_label,item_id')
+      .eq('household_id', household)
+      .eq('barcode', barcode)
+      .maybeSingle(),
+  );
+  return row
+    ? {
+        barcode: row.barcode,
+        name: row.name,
+        brand: row.brand,
+        size: row.package_label,
+        itemId: row.item_id,
+      }
+    : null;
 }
 export async function members(
   household: string,

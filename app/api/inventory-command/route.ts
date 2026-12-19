@@ -6,6 +6,7 @@ const commands = new Set([
   'adjust_inventory',
   'manage_inventory_item',
   'add_scanned_product',
+  'create_scanned_item',
 ]);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fields: Record<string, string[]> = {
@@ -17,6 +18,15 @@ const fields: Record<string, string[]> = {
     'p_minimum',
     'p_unit',
     'p_location',
+    'p_request_id',
+  ],
+  create_scanned_item: [
+    'p_household',
+    'p_article_name',
+    'p_barcode',
+    'p_name',
+    'p_brand',
+    'p_package_label',
     'p_request_id',
   ],
   add_scanned_product: [

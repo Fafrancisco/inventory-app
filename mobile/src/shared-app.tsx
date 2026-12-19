@@ -498,20 +498,28 @@ function Households({ userId }: { userId: string }) {
       {scanner && (
         <Scanner
           items={items}
-          allowCreate={false}
           close={() => setScanner(false)}
           find={(barcode) => remote.scannedProduct(home.id, barcode)}
-          save={(product) =>
+          save={(product, item) =>
             perform(
               () =>
-                remote.command('add_scanned_product', {
-                  p_household: home.id,
-                  p_item: product.itemId,
-                  p_barcode: product.barcode,
-                  p_name: product.name,
-                  p_brand: product.brand,
-                  p_package_label: product.size,
-                }),
+                item
+                  ? remote.command('create_scanned_item', {
+                      p_household: home.id,
+                      p_article_name: item.name,
+                      p_barcode: product.barcode,
+                      p_name: product.name,
+                      p_brand: product.brand,
+                      p_package_label: product.size,
+                    })
+                  : remote.command('add_scanned_product', {
+                      p_household: home.id,
+                      p_item: product.itemId,
+                      p_barcode: product.barcode,
+                      p_name: product.name,
+                      p_brand: product.brand,
+                      p_package_label: product.size,
+                    }),
               reload,
             )
           }

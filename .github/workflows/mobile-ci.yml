@@ -43,7 +43,9 @@ jobs:
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208112224_household_members.sql
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261219120000_product_catalog.sql
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261219121000_add_scanned_product.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261219122000_create_scanned_item.sql
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/security.sql
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/product_catalog.sql
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/scanned_product.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/create_scanned_item.sql
       - run: bash supabase/tests/concurrency.sh
