@@ -1,51 +1,495 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  Share,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Session } from '@supabase/supabase-js';
 import { signInWithGoogle, supabase } from './auth';
 import * as remote from './remote';
-import { parseQuantity } from './domain';
+import type { Item } from './domain';
+import { Inventory } from './inventory';
+import { Button, ErrorText, Field, Pantry, Tool } from './ui';
+import { s, theme as c } from './theme';
 
-type House = {id:string;name:string};
-type Item = {id:string;name:string;quantity:number;minimum:number;unit:string;location:string};
-export function SharedApp({onLocal}:{onLocal:()=>void}) {
- const identity=useRef<string|null>(null), requestGeneration=useRef(0);
- const [session,setSession]=useState<Session|null>(null),[loading,setLoading]=useState(true),[working,setWorking]=useState(false);
- const [homesLoading,setHomesLoading]=useState(false),[itemsLoading,setItemsLoading]=useState(false),[search,setSearch]=useState(''),[step,setStep]=useState('1');
- const [members,setMembers]=useState<{user_id:string;display_name:string}[]>([]);
- const [homes,setHomes]=useState<House[]>([]),[home,setHome]=useState<House|null>(null),[items,setItems]=useState<Item[]>([]);
- const [editing,setEditing]=useState<Item|null>(null);
- const [name,setName]=useState(''),[quantity,setQuantity]=useState('1'),[minimum,setMinimum]=useState('1'),[unit,setUnit]=useState('un'),[location,setLocation]=useState('');
- const [inviteCode,setInviteCode]=useState(''),[generated,setGenerated]=useState(''),[message,setMessage]=useState(''),[hasPending,setHasPending]=useState(false),[tab,setTab]=useState<'all'|'shopping'>('all');
- useEffect(()=>{ if(!supabase){setLoading(false);return;} let active=true; supabase.auth.getSession().then(({data,error})=>{if(active){if(error)setMessage('Não foi possível recuperar a sessão.');setSession(data.session);setLoading(false)}}); const {data}=supabase.auth.onAuthStateChange((_event,next)=>{const user=next?.user.id??null;if(identity.current!==user){identity.current=user;requestGeneration.current++;setHome(null);setHomes([]);setItems([]);setGenerated('');}setSession(next);}); return()=>{active=false;data.subscription.unsubscribe()}; },[]);
- useEffect(()=>{ if(session) void refreshHomes(); },[session?.user.id]);
- async function refreshHomes(){const generation=requestGeneration.current;setHomesLoading(true);try{setMessage('');const [result,pending]=await Promise.all([remote.households(),remote.pending()]);if(generation===requestGeneration.current){setHomes(result);setHasPending(!!pending)}}catch{if(generation===requestGeneration.current)setMessage('Não foi possível carregar as casas. Verifica a ligação e tenta novamente.')}finally{if(generation===requestGeneration.current)setHomesLoading(false)}}
- async function refreshItems(hid:string){const generation=++requestGeneration.current;setItemsLoading(true);try{setMessage('');const [rows,pending,memberRows]=await Promise.all([remote.inventory(hid),remote.pending(),remote.members(hid)]);if(generation===requestGeneration.current){setItems(rows.map(x=>({...x,quantity:Number(x.quantity),minimum:Number(x.minimum)})));setHasPending(!!pending);setMembers(memberRows)}}catch{if(generation===requestGeneration.current)setMessage('Não foi possível atualizar o inventário. Tenta novamente.')}finally{if(generation===requestGeneration.current)setItemsLoading(false)}}
- async function perform(task:()=>Promise<unknown>,after?:()=>Promise<void>){if(working)return;setWorking(true);setMessage('');try{await task();if(after)await after()}catch(e){setMessage(e instanceof Error?e.message:'Não foi possível concluir.')}finally{setHasPending(!!await remote.pending());setWorking(false)}}
- function clearForm(){setEditing(null);setName('');setQuantity('1');setMinimum('1');setUnit('un');setLocation('');}
- function edit(item:Item){setEditing(item);setName(item.name);setMinimum(String(item.minimum));setUnit(item.unit);setLocation(item.location);}
- function archive(item:Item){if(!home)return;Alert.alert('Arquivar artigo?', 'O artigo deixa de aparecer no inventário, mas o histórico é preservado.',[{text:'Cancelar',style:'cancel'},{text:'Arquivar',style:'destructive',onPress:()=>void perform(()=>remote.command('manage_inventory_item',{p_household:home.id,p_item:item.id,p_name:null,p_minimum:null,p_unit:null,p_location:null,p_archive:true}),()=>refreshItems(home.id))}]);}
- function addItem(){const q=parseQuantity(quantity),m=parseQuantity(minimum);if(!home||!name.trim()||(!editing && q===null)||m===null||!unit.trim()){setMessage('Preenche o nome, a unidade e quantidades válidas.');return;}void perform(()=>editing?remote.command('manage_inventory_item',{p_household:home.id,p_item:editing.id,p_name:name.trim(),p_minimum:m,p_unit:unit.trim(),p_location:location.trim(),p_archive:false}):remote.command('create_inventory_item',{p_household:home.id,p_name:name.trim(),p_quantity:q,p_minimum:m,p_unit:unit.trim(),p_location:location.trim()}),async()=>{clearForm();await refreshItems(home.id)})}
- function retry(){void perform(()=>remote.command('create_household',{},true),async()=>{await refreshHomes();if(home)await refreshItems(home.id)})}
- const visible=items.filter(i=>(tab==='all'||i.quantity<=i.minimum)&&`${i.name} ${i.location}`.toLocaleLowerCase('pt-PT').includes(search.trim().toLocaleLowerCase('pt-PT')));
- const stepValue=parseQuantity(step);
- if(loading)return <SafeAreaView style={s.screen}><ActivityIndicator/><Text style={s.sub}>A recuperar sessão…</Text></SafeAreaView>;
- return <SafeAreaView style={s.screen}><ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
- <Text style={s.kicker}>A MINHA CASA</Text><Text style={s.title}>{home?home.name:'Inventário partilhado'}</Text>
- <Text style={s.sub}>{!supabase?'Configura o ambiente de desenvolvimento para ativar a partilha.':session?'A tua casa, organizada em conjunto.':'Entra para partilhar o inventário da casa.'}</Text>
- {!!message&&<Text accessibilityRole="alert" style={s.error}>{message}</Text>}
- {!session ? <><Button label="Entrar com Google" disabled={!supabase||working} onPress={()=>void perform(signInWithGoogle)}/><Button testID="try-local" label="Experimentar neste dispositivo" onPress={onLocal} secondary/></> : <>
- {hasPending&&<View style={s.notice}><Text style={s.body}>Há uma operação por confirmar. Continua com a mesma conta e tenta novamente.</Text><Button label="Tentar operação novamente" disabled={working} onPress={retry}/></View>}
- {!home ? <><Text style={s.heading}>As tuas casas</Text>{homes.map(h=><Button key={h.id} label={h.name} secondary onPress={()=>{setHome(h);void refreshItems(h.id)}}/>)}{homesLoading?<ActivityIndicator/>:homes.length===0&&<Text style={s.sub}>Ainda não pertences a nenhuma casa.</Text>}<Text style={s.heading}>Criar casa</Text><Field label="Nome da casa" value={name} onChangeText={setName}/><Button label="Criar casa" disabled={working||hasPending||!name.trim()} onPress={()=>void perform(()=>remote.command('create_household',{p_name:name.trim()}),async()=>{setName('');await refreshHomes()})}/><Text style={s.heading}>Entrar numa casa</Text><Field label="Código de convite" value={inviteCode} onChangeText={setInviteCode}/><Button label="Aceitar convite" secondary disabled={working||!inviteCode.trim()} onPress={()=>void perform(()=>remote.accept(inviteCode),async()=>{setInviteCode('');await refreshHomes()})}/></> : <>
- <View style={s.row}><Button label="Inventário" secondary={tab!=='all'} onPress={()=>setTab('all')}/><Button label="Compras" secondary={tab!=='shopping'} onPress={()=>setTab('shopping')}/></View><Button label="Atualizar dados" secondary disabled={working} onPress={()=>void refreshItems(home.id)}/>
- <Field label="Pesquisar artigo ou local" value={search} onChangeText={setSearch}/><Field label="Quantidade por ajuste" value={step} onChangeText={setStep}/>{(!stepValue)&&<Text style={s.sub}>Indica um valor positivo para ajustar quantidades.</Text>}
- {itemsLoading?<ActivityIndicator/>:visible.length===0?<Text style={s.sub}>{search?'Sem resultados para esta pesquisa.':tab==='all'?'Ainda não há artigos.':'Não há artigos a repor.'}</Text>:visible.map(i=><View key={i.id} style={s.card}><Text style={s.item}>{i.name}</Text><Text style={s.sub}>{i.quantity} {i.unit} · mínimo {i.minimum} · {i.location||'Sem local'}</Text><View style={s.row}><Button label="Diminuir" secondary disabled={working||hasPending||!stepValue||i.quantity<stepValue} onPress={()=>void perform(()=>remote.command('adjust_inventory',{p_household:home.id,p_item:i.id,p_delta:-stepValue!}),()=>refreshItems(home.id))}/><Button label="Aumentar" secondary disabled={working||hasPending||!stepValue} onPress={()=>void perform(()=>remote.command('adjust_inventory',{p_household:home.id,p_item:i.id,p_delta:stepValue!}),()=>refreshItems(home.id))}/></View><View style={s.row}><Button label="Editar" secondary disabled={working||hasPending} onPress={()=>edit(i)}/><Button label="Arquivar" secondary disabled={working||hasPending} onPress={()=>archive(i)}/></View></View>)}
- <Text style={s.heading}>{editing?'Editar artigo':'Adicionar artigo'}</Text><Field label="Nome" value={name} onChangeText={setName}/>{!editing&&<Field label="Quantidade" value={quantity} onChangeText={setQuantity}/>}<Field label="Stock mínimo" value={minimum} onChangeText={setMinimum}/><Field label="Unidade" value={unit} onChangeText={setUnit}/><Field label="Local" value={location} onChangeText={setLocation}/><Button label="Guardar artigo" disabled={working||hasPending} onPress={addItem}/>{editing&&<Button label="Cancelar edição" secondary onPress={clearForm}/>}
- <Text style={s.heading}>Membros da casa</Text>{members.map(member=><View key={member.user_id} style={s.card}><Text style={s.item}>{member.display_name}{member.user_id===session.user.id?' (tu)':''}</Text><Text style={s.sub}>Conta {member.user_id.slice(0,8)}</Text><Button label={member.user_id===session.user.id?'Sair desta casa':'Remover membro'} secondary disabled={working||members.length<2} onPress={()=>Alert.alert(member.user_id===session.user.id?'Sair da casa?':'Remover membro?', 'Esta conta deixará de aceder ao inventário da casa.',[{text:'Cancelar',style:'cancel'},{text:'Confirmar',style:'destructive',onPress:()=>void perform(()=>remote.removeMember(home.id,member.user_id),async()=>{if(member.user_id===session.user.id){requestGeneration.current++;setHome(null);setItems([]);setMembers([]);await refreshHomes()}else await refreshItems(home.id)})}])}/></View>)}<Text style={s.heading}>Partilhar casa</Text><Text style={s.sub}>O convite é válido uma vez durante 24 horas. Partilha-o apenas com quem queres adicionar.</Text><Button label="Criar convite" secondary disabled={working} onPress={()=>void perform(async()=>setGenerated(await remote.invite(home.id)))}/>{!!generated&&<Text selectable style={s.code}>{generated}</Text>}<Button label="Mudar de casa" secondary onPress={()=>{requestGeneration.current++;setHome(null);setItems([]);setGenerated('');setSearch('');clearForm();void refreshHomes()}}/>
- </>}
- <Button label="Terminar sessão" secondary disabled={working} onPress={()=>Alert.alert('Terminar sessão?','Uma operação pendente terá de ser confirmada com esta conta.',[{text:'Cancelar',style:'cancel'},{text:'Terminar sessão',onPress:()=>void perform(async()=>{const {error}=await supabase!.auth.signOut();if(error)throw error})}])}/>
- </>}</ScrollView></SafeAreaView>
+type House = { id: string; name: string };
+export function SharedApp({ onLocal }: { onLocal: () => void }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [loading, setLoading] = useState(!!supabase);
+  const [working, setWorking] = useState(false);
+  const [message, setMessage] = useState('');
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
+      setSession(next);
+      setLoading(false);
+    });
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (active) {
+        if (error) setMessage('Não foi possível recuperar a sessão.');
+        setSession(data.session);
+        setLoading(false);
+      }
+    });
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+    };
+  }, []);
+  async function login() {
+    setWorking(true);
+    setMessage('');
+    try {
+      await signInWithGoogle();
+    } catch {
+      setMessage(
+        'Não foi possível entrar. Verifica a ligação e tenta novamente.',
+      );
+    } finally {
+      setWorking(false);
+    }
+  }
+  if (loading)
+    return (
+      <SafeAreaView style={[s.screen, { justifyContent: 'center' }]}>
+        <ActivityIndicator color={c.primary} />
+      </SafeAreaView>
+    );
+  if (session)
+    return <Households key={session.user.id} userId={session.user.id} />;
+  return (
+    <SafeAreaView style={s.screen}>
+      <ScrollView contentContainerStyle={s.content}>
+        <View
+          style={[
+            s.grow,
+            { justifyContent: 'center', gap: 24, paddingVertical: 32 },
+          ]}
+        >
+          <Pantry />
+          <Text style={[s.title, s.center]}>A Minha Casa</Text>
+          <Text style={[s.body, s.center]}>
+            Vê o que tens em casa e leva a lista de compras contigo. A lista
+            atualiza-se sempre que ajustas o stock.
+          </Text>
+        </View>
+        <ErrorText message={message} />
+        {supabase && (
+          <Button
+            label="Entrar com Google"
+            icon="google"
+            disabled={working}
+            onPress={() => void login()}
+          />
+        )}
+        <Button
+          testID="try-local"
+          label={supabase ? 'Usar só neste dispositivo' : 'Abrir inventário'}
+          icon="cellphone"
+          secondary={!!supabase}
+          disabled={working}
+          onPress={onLocal}
+        />
+        <Text style={[s.small, s.center]}>
+          {supabase
+            ? 'Entra com Google para partilhar uma casa. Os artigos locais ficam separados.'
+            : 'Nesta versão, os artigos ficam apenas neste dispositivo.'}
+        </Text>
+      </ScrollView>
+    </SafeAreaView>
+  );
 }
-function Button({label,onPress,secondary=false,disabled=false,testID}:{label:string;onPress:()=>void;secondary?:boolean;disabled?:boolean;testID?:string}){return <Pressable testID={testID} accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={({pressed})=>[s.button,secondary&&s.secondary,(disabled||pressed)&&{opacity:0.55}]}><Text style={[s.buttonText,secondary&&s.secondaryText]}>{label}</Text></Pressable>}
-function Field({label,value,onChangeText}:{label:string;value:string;onChangeText:(v:string)=>void}){return <View style={s.field}><Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText} style={s.input}/></View>}
-const s=StyleSheet.create({screen:{flex:1,backgroundColor:'#fcf5eb'},content:{padding:22,paddingBottom:50},kicker:{fontSize:11,fontWeight:'800',letterSpacing:1,color:'#008373'},title:{fontSize:28,fontWeight:'800',color:'#073b43',marginTop:8},sub:{color:'#52696b',fontSize:15,marginTop:8},heading:{fontSize:20,fontWeight:'800',color:'#073b43',marginTop:24,marginBottom:8},body:{color:'#073b43',fontSize:15},error:{color:'#a12822',marginTop:16},notice:{padding:14,backgroundColor:'#fff0cf',borderRadius:16,marginTop:16},button:{backgroundColor:'#fa5c50',borderRadius:24,minHeight:48,paddingHorizontal:18,paddingVertical:12,alignItems:'center',justifyContent:'center',marginTop:10},secondary:{backgroundColor:'#dff2e8'},buttonText:{color:'#fff',fontWeight:'800',fontSize:15},secondaryText:{color:'#005c56'},field:{marginTop:10},label:{color:'#073b43',fontWeight:'700',marginBottom:6},input:{backgroundColor:'#fffaf3',borderWidth:1,borderColor:'#eadfd0',borderRadius:12,padding:12,color:'#073b43',fontSize:16},row:{flexDirection:'row',gap:10},card:{padding:16,backgroundColor:'#fffaf3',borderColor:'#eadfd0',borderWidth:1,borderRadius:18,marginTop:10},item:{fontSize:17,fontWeight:'800',color:'#073b43'},code:{color:'#073b43',backgroundColor:'#dff2e8',padding:14,marginTop:10}});
+
+function Households({ userId }: { userId: string }) {
+  const generation = useRef(0);
+  const [working, setWorking] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [homes, setHomes] = useState<House[]>([]);
+  const [home, setHome] = useState<House | null>(null);
+  const [members, setMembers] = useState<
+    Awaited<ReturnType<typeof remote.members>>
+  >([]);
+  const [items, setItems] = useState<Item[]>([]);
+  const [joining, setJoining] = useState(false);
+  const [name, setName] = useState('');
+  const [code, setCode] = useState('');
+  const [generated, setGenerated] = useState('');
+  const [message, setMessage] = useState('');
+  const [pending, setPending] = useState(false);
+
+  async function refresh(target: House | null) {
+    const current = ++generation.current;
+    setLoading(true);
+    setMessage('');
+    try {
+      const [rows, people, operation] = await Promise.all([
+        target ? remote.inventory(target.id) : remote.households(),
+        target ? remote.members(target.id) : [],
+        remote.pending(),
+      ]);
+      if (current !== generation.current) return;
+      if (target) {
+        setItems(
+          (rows as Item[]).map((x) => ({
+            ...x,
+            quantity: Number(x.quantity),
+            minimum: Number(x.minimum),
+          })),
+        );
+        setMembers(people);
+      } else setHomes(rows);
+      setPending(!!operation);
+      setFailed(false);
+    } catch {
+      if (current === generation.current) {
+        setFailed(true);
+        setMessage('Não foi possível atualizar os dados. Verifica a ligação.');
+      }
+    } finally {
+      if (current === generation.current) setLoading(false);
+    }
+  }
+  useEffect(() => {
+    void refresh(null);
+    return () => {
+      generation.current++;
+    };
+  }, []);
+  async function select(target: House | null) {
+    setItems([]);
+    setMembers([]);
+    setGenerated('');
+    setName('');
+    setCode('');
+    setFailed(false);
+    setHome(target);
+    await refresh(target);
+  }
+  async function perform(
+    task: () => Promise<unknown>,
+    after?: () => Promise<void>,
+  ) {
+    if (working || loading) return false;
+    setWorking(true);
+    setMessage('');
+    try {
+      await task();
+      if (after) await after();
+      return true;
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : 'Não foi possível concluir.');
+      return false;
+    } finally {
+      try {
+        setPending(!!(await remote.pending()));
+      } catch {
+        setFailed(true);
+        setMessage('Não foi possível verificar as alterações pendentes.');
+      }
+      setWorking(false);
+    }
+  }
+  const busy = working || loading;
+  const disabled = busy || pending || failed;
+  const notice = (
+    <>
+      <ErrorText message={message} />
+      {failed && (
+        <Button
+          secondary
+          label="Atualizar dados"
+          disabled={busy}
+          onPress={() => void refresh(home)}
+        />
+      )}
+      {pending && (
+        <View style={[s.note, { backgroundColor: c.warning }]}>
+          <Text style={s.body}>
+            Há uma alteração por confirmar. Usa a conta que iniciou a operação.
+          </Text>
+          <Button
+            label="Tentar novamente"
+            disabled={busy}
+            onPress={() =>
+              void perform(
+                () => remote.command('create_household', {}, true),
+                () => refresh(home),
+              )
+            }
+          />
+        </View>
+      )}
+      {working && <ActivityIndicator color={c.primary} />}
+    </>
+  );
+  const signOut = (
+    <Button
+      label="Terminar sessão"
+      secondary
+      disabled={busy}
+      onPress={() =>
+        Alert.alert(
+          'Terminar sessão?',
+          pending
+            ? 'Terás de voltar a entrar com esta conta para confirmar a alteração.'
+            : undefined,
+          [
+            { text: 'Cancelar', style: 'cancel' },
+            {
+              text: 'Terminar sessão',
+              onPress: () =>
+                void perform(async () => {
+                  const { error } = await supabase!.auth.signOut();
+                  if (error) throw error;
+                }),
+            },
+          ],
+        )
+      }
+    />
+  );
+  if (!home)
+    return (
+      <SafeAreaView style={s.screen}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={s.content}
+        >
+          <Text style={s.title}>As minhas casas</Text>
+          {notice}
+          {loading ? (
+            <ActivityIndicator />
+          ) : (
+            homes.map((h) => (
+              <Button
+                key={h.id}
+                label={h.name}
+                icon="home-outline"
+                secondary
+                disabled={busy}
+                onPress={() => void select(h)}
+              />
+            ))
+          )}
+          <View style={s.line}>
+            <Text style={s.heading}>
+              {joining ? 'Entrar por convite' : 'Criar uma casa'}
+            </Text>
+          </View>
+          {joining ? (
+            <>
+              <Field
+                label="Código de convite"
+                autoCapitalize="none"
+                autoCorrect={false}
+                value={code}
+                onChangeText={setCode}
+              />
+              <Button
+                label="Aceitar convite"
+                disabled={disabled || !code.trim()}
+                onPress={() =>
+                  void perform(
+                    () => remote.accept(code),
+                    () => select(null),
+                  )
+                }
+              />
+            </>
+          ) : (
+            <>
+              <Field
+                label="Nome da casa"
+                maxLength={100}
+                placeholder="Ex. Casa da praia"
+                value={name}
+                onChangeText={setName}
+              />
+              <Button
+                label="Criar casa"
+                disabled={disabled || !name.trim()}
+                onPress={() =>
+                  void perform(
+                    () =>
+                      remote.command('create_household', {
+                        p_name: name.trim(),
+                      }),
+                    () => select(null),
+                  )
+                }
+              />
+            </>
+          )}
+          <Button
+            label={joining ? 'Criar uma casa' : 'Tenho um convite'}
+            secondary
+            disabled={busy}
+            onPress={() => setJoining(!joining)}
+          />
+          <View style={s.grow} />
+          {signOut}
+        </ScrollView>
+      </SafeAreaView>
+    );
+
+  function removeMember(
+    id: string,
+    person: { user_id: string; display_name: string },
+  ) {
+    const self = person.user_id === userId;
+    Alert.alert(
+      self ? 'Sair da casa?' : 'Remover ' + person.display_name + '?',
+      'Esta conta deixará de aceder ao inventário da casa.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Confirmar',
+          style: 'destructive',
+          onPress: () =>
+            void perform(
+              () => remote.removeMember(id, person.user_id),
+              () => (self ? select(null) : refresh(home)),
+            ),
+        },
+      ],
+    );
+  }
+  const settings = (
+    <>
+      <Text style={s.heading}>Membros</Text>
+      {members.map((person) => (
+        <View key={person.user_id} style={[s.row, s.line]}>
+          <View style={s.grow}>
+            <Text style={s.name}>
+              {person.display_name}
+              {person.user_id === userId ? ' (tu)' : ''}
+            </Text>
+            <Text selectable style={s.small}>
+              Conta {person.user_id.slice(0, 8)}
+            </Text>
+          </View>
+          {members.length > 1 && (
+            <Tool
+              icon={
+                person.user_id === userId
+                  ? 'exit-to-app'
+                  : 'account-minus-outline'
+              }
+              label={
+                person.user_id === userId
+                  ? 'Sair da casa'
+                  : 'Remover ' + person.display_name
+              }
+              disabled={disabled}
+              onPress={() => removeMember(home.id, person)}
+            />
+          )}
+        </View>
+      ))}
+      <Text style={s.body}>
+        Um convite dá acesso ao inventário da casa. Só pode ser usado uma vez e
+        expira em 24 horas.
+      </Text>
+      {generated && (
+        <View style={s.note}>
+          <Text selectable style={s.name}>
+            {generated}
+          </Text>
+          <Button
+            label="Partilhar código"
+            icon="share-variant-outline"
+            onPress={() =>
+              void perform(() => Share.share({ message: generated }))
+            }
+          />
+        </View>
+      )}
+      <Button
+        label={generated ? 'Criar outro convite' : 'Criar convite'}
+        icon="account-plus-outline"
+        secondary={!!generated}
+        disabled={disabled}
+        onPress={() =>
+          void perform(async () => setGenerated(await remote.invite(home.id)))
+        }
+      />
+      <Button
+        label="Mudar de casa"
+        secondary
+        disabled={busy}
+        onPress={() => void select(null)}
+      />
+      {signOut}
+    </>
+  );
+  const reload = () => refresh(home);
+  return (
+    <Inventory
+      key={home.id}
+      items={items}
+      house={home.name}
+      settings={settings}
+      disabled={disabled}
+      loading={loading}
+      failed={failed}
+      refresh={busy ? undefined : reload}
+      notice={notice}
+      message={message}
+      save={(item) => {
+        const fields = {
+          p_household: home.id,
+          p_name: item.name,
+          p_minimum: item.minimum,
+          p_unit: item.unit,
+          p_location: item.location,
+        };
+        return perform(
+          () =>
+            item.id
+              ? remote.command('manage_inventory_item', {
+                  ...fields,
+                  p_item: item.id,
+                  p_archive: false,
+                })
+              : remote.command('create_inventory_item', {
+                  ...fields,
+                  p_quantity: item.quantity,
+                }),
+          reload,
+        );
+      }}
+      adjust={(item, delta) =>
+        perform(
+          () =>
+            remote.command('adjust_inventory', {
+              p_household: home.id,
+              p_item: item.id,
+              p_delta: delta,
+            }),
+          reload,
+        )
+      }
+      remove={(item) =>
+        perform(
+          () =>
+            remote.command('manage_inventory_item', {
+              p_household: home.id,
+              p_item: item.id,
+              p_name: null,
+              p_minimum: null,
+              p_unit: null,
+              p_location: null,
+              p_archive: true,
+            }),
+          reload,
+        )
+      }
+    />
+  );
+}

@@ -2,7 +2,7 @@
 
 ## Objetivo e decisões
 
-A primeira versão dá prioridade ao inventário e à lista de compras, partilhados por uma casa ou família. Receitas ficam para uma fase posterior. A experiência visual e o processo de distribuição devem seguir a Família em Pontos. A app web e a API anteriores permanecem no repositório durante a transição.
+A primeira versão dá prioridade ao inventário e à lista de compras, partilhados por uma casa ou família. Receitas ficam para uma fase posterior. O processo de distribuição segue a Família em Pontos. A Minha Casa tem uma identidade própria, com fundo branco, ações em azul e alertas de stock em âmbar. A app web e a API anteriores permanecem no repositório durante a transição.
 
 ## Padrão proposto para os projetos
 
@@ -15,22 +15,20 @@ A primeira versão dá prioridade ao inventário e à lista de compras, partilha
 
 ## Estado desta branch
 
-`mobile/` é uma primeira fatia visual e funcional local. Guarda artigos no dispositivo e mostra os artigos no mínimo ou abaixo; **não tem contas, partilha, sincronização, migração de dados anteriores, release Android ou segurança de produção**. Os dados locais não são automaticamente transferidos para o futuro backend e devem ser tratados como dados de ensaio. A app anterior e a respetiva API permanecem inalteradas; a nova app não as utiliza.
+A app móvel tem um inventário local em SQLite e um modo partilhado que depende da configuração de autenticação e serviços. Os dados locais ficam separados. Ainda falta validar a partilha entre dispositivos, a recuperação de falhas de rede e a distribuição assinada.
 
-## Sequência
+## Percurso no Android
 
-1. Rever a experiência num dispositivo Android e validar os principais fluxos, acessibilidade e unidades fracionárias.
-2. Definir o modelo de casa, membros, convite, catálogo, local, artigo e movimentos; confirmar regras de permissões e alterações de stock.
-3. Implementar autenticação, autorização por casa e testes PostgreSQL de isolamento, concorrência e idempotência. Usar ambientes de teste separados.
-4. Ligar a app ao backend, com estados de carregamento/erro e recuperação após perda de rede. Definir explicitamente o comportamento offline e a transição dos dados locais.
-5. Completar compras, gestão de artigos e membros, e testar com duas contas e dois dispositivos.
-6. Preparar pipeline, assinatura e primeiro APK de piloto; só depois planear distribuição e publicação.
-7. Avaliar o regresso das receitas após estabilizar inventário e compras.
+1. Abrir o inventário local ou entrar com Google para criar uma casa ou aceitar um convite.
+2. Em **Inventário**, adicionar um artigo, definir a unidade e o mínimo. Pesquisar por nome e local. Tocar em + ou − para ajustar uma unidade, na quantidade para indicar uma fração ou no nome para editar.
+3. Em **Compras**, tocar em **Comprei** e indicar a quantidade adquirida. O artigo sai da lista quando o total ultrapassa o mínimo.
+4. Em **Casa**, gerir membros, partilhar um convite ou mudar de casa. Em modo local, voltar ao início a partir deste separador.
+5. No modo partilhado, puxar a lista para baixo para obter alterações de outras pessoas.
 
 ## Base partilhada em desenvolvimento
 
 A migração em `supabase/migrations/` cria casas, membros, artigos e movimentos, além de convites de utilização única com validade de 24 horas. As leituras são limitadas por pertença; as operações de criação e alteração usam identificadores de pedido. A app pode iniciar sessão Google, criar ou aceitar uma casa, criar, editar e arquivar artigos e atualizar quantidades. O arquivo preserva os movimentos. O modo local continua isolado; não há migração automática entre os dois.
 
-Para ensaiar, criar um projeto Supabase de desenvolvimento separado, rever e aplicar a migração, configurar Google OAuth e o endereço `aminhacasa://auth/callback`, e preencher os dois valores públicos em `mobile/.env` a partir de `.env.example`. Nunca usar a chave de serviço no cliente. O esquema Android é provisório até à escolha de um identificador definitivo e a configuração de assinatura. Testar OAuth num development build ou APK, não assumir que o Expo Go valida o callback da app.
+Para ensaiar, criar um projeto Supabase de desenvolvimento separado, rever e aplicar a migração, configurar Google OAuth e o endereço `aminhacasa://auth/callback`, e preencher os três valores públicos em `mobile/.env` a partir de `mobile/.env.example`. Configurar `SUPABASE_URL` e `SUPABASE_ANON_KEY` no ambiente Vercel de teste. Usar a origem HTTPS desse ambiente como `EXPO_PUBLIC_API_URL`. A rota `/api/inventory-command` trata criação de casas, criação e gestão de artigos e ajustes. Leituras, autenticação, convites e membros usam o Supabase diretamente. Nunca usar a chave de serviço no cliente. O esquema Android é provisório até à escolha de um identificador definitivo e a configuração de assinatura. Testar OAuth num development build ou APK, não assumir que o Expo Go valida o callback da app.
 
 Os testes SQL simulam Auth num PostgreSQL isolado; não aplicar `supabase/tests/bootstrap.sql` num projeto Supabase. Passam por isolamento, convite único, idempotência e stock não negativo. Não substituem testes num projeto Supabase real, concorrência entre dispositivos, teste de OAuth, auditoria de permissões e ensaio de recuperação de rede. Uma operação pendente fica associada à conta; erros de confirmação continuam pendentes até reconciliação, mas uma rejeição de regra recebida na primeira tentativa liberta o pedido; após falha ambígua, é necessário confirmar o resultado com a mesma conta. Não utilizar dados reais antes de resolver este fluxo e validar a segurança e distribuição.
