@@ -13,6 +13,7 @@ import { signInWithGoogle, supabase } from './auth';
 import * as remote from './remote';
 import type { Item } from './domain';
 import { Inventory } from './inventory';
+import { Scanner } from './scanner';
 import { Button, ErrorText, Field, Pantry, Tool } from './ui';
 import { s, theme as c } from './theme';
 
@@ -108,6 +109,7 @@ export function SharedApp({ onLocal }: { onLocal: () => void }) {
 function Households({ userId }: { userId: string }) {
   const generation = useRef(0);
   const [working, setWorking] = useState(false);
+  const [scanner, setScanner] = useState(false);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [homes, setHomes] = useState<House[]>([]);
@@ -430,66 +432,91 @@ function Households({ userId }: { userId: string }) {
   );
   const reload = () => refresh(home);
   return (
-    <Inventory
-      key={home.id}
-      items={items}
-      house={home.name}
-      settings={settings}
-      disabled={disabled}
-      loading={loading}
-      failed={failed}
-      refresh={busy ? undefined : reload}
-      notice={notice}
-      message={message}
-      save={(item) => {
-        const fields = {
-          p_household: home.id,
-          p_name: item.name,
-          p_minimum: item.minimum,
-          p_unit: item.unit,
-          p_location: item.location,
-        };
-        return perform(
-          () =>
-            item.id
-              ? remote.command('manage_inventory_item', {
-                  ...fields,
-                  p_item: item.id,
-                  p_archive: false,
-                })
-              : remote.command('create_inventory_item', {
-                  ...fields,
-                  p_quantity: item.quantity,
+    <>
+      <Inventory
+        onScan={() => setScanner(true)}
+        key={home.id}
+        items={items}
+        house={home.name}
+        settings={settings}
+        disabled={disabled}
+        loading={loading}
+        failed={failed}
+        refresh={busy ? undefined : reload}
+        notice={notice}
+        message={message}
+        save={(item) => {
+          const fields = {
+            p_household: home.id,
+            p_name: item.name,
+            p_minimum: item.minimum,
+            p_unit: item.unit,
+            p_location: item.location,
+          };
+          return perform(
+            () =>
+              item.id
+                ? remote.command('manage_inventory_item', {
+                    ...fields,
+                    p_item: item.id,
+                    p_archive: false,
+                  })
+                : remote.command('create_inventory_item', {
+                    ...fields,
+                    p_quantity: item.quantity,
+                  }),
+            reload,
+          );
+        }}
+        adjust={(item, delta) =>
+          perform(
+            () =>
+              remote.command('adjust_inventory', {
+                p_household: home.id,
+                p_item: item.id,
+                p_delta: delta,
+              }),
+            reload,
+          )
+        }
+        remove={(item) =>
+          perform(
+            () =>
+              remote.command('manage_inventory_item', {
+                p_household: home.id,
+                p_item: item.id,
+                p_name: null,
+                p_minimum: null,
+                p_unit: null,
+                p_location: null,
+                p_archive: true,
+              }),
+            reload,
+          )
+        }
+      />
+      {scanner && (
+        <Scanner
+          items={items}
+          allowCreate={false}
+          close={() => setScanner(false)}
+          find={(barcode) => remote.scannedProduct(home.id, barcode)}
+          save={(product) =>
+            perform(
+              () =>
+                remote.command('add_scanned_product', {
+                  p_household: home.id,
+                  p_item: product.itemId,
+                  p_barcode: product.barcode,
+                  p_name: product.name,
+                  p_brand: product.brand,
+                  p_package_label: product.size,
                 }),
-          reload,
-        );
-      }}
-      adjust={(item, delta) =>
-        perform(
-          () =>
-            remote.command('adjust_inventory', {
-              p_household: home.id,
-              p_item: item.id,
-              p_delta: delta,
-            }),
-          reload,
-        )
-      }
-      remove={(item) =>
-        perform(
-          () =>
-            remote.command('manage_inventory_item', {
-              p_household: home.id,
-              p_item: item.id,
-              p_name: null,
-              p_minimum: null,
-              p_unit: null,
-              p_location: null,
-              p_archive: true,
-            }),
-          reload,
-        )
-      }
-    />
+              reload,
+            )
+          }
+        />
+      )}
+    </>
   );
 }

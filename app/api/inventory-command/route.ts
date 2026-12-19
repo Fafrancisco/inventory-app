@@ -5,6 +5,7 @@ const commands = new Set([
   'create_inventory_item',
   'adjust_inventory',
   'manage_inventory_item',
+  'add_scanned_product',
 ]);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fields: Record<string, string[]> = {
@@ -16,6 +17,15 @@ const fields: Record<string, string[]> = {
     'p_minimum',
     'p_unit',
     'p_location',
+    'p_request_id',
+  ],
+  add_scanned_product: [
+    'p_household',
+    'p_item',
+    'p_barcode',
+    'p_name',
+    'p_brand',
+    'p_package_label',
     'p_request_id',
   ],
   adjust_inventory: ['p_household', 'p_item', 'p_delta', 'p_request_id'],
@@ -86,7 +96,11 @@ export async function POST(request: Request) {
     ![
       'p_request_id',
       ...(kind === 'create_household' ? [] : ['p_household']),
-      ...(['adjust_inventory', 'manage_inventory_item'].includes(kind)
+      ...([
+        'adjust_inventory',
+        'manage_inventory_item',
+        'add_scanned_product',
+      ].includes(kind)
         ? ['p_item']
         : []),
     ].every(

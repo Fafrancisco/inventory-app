@@ -4,7 +4,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Item } from './domain';
 import { lookupFood, type FoodProduct } from './food-catalog';
-import { findScannedProduct, type ScannedProduct } from './storage';
+import type { ScannedProduct } from './storage';
 import { Button, ErrorText, Field, Tool } from './ui';
 import { s } from './theme';
 
@@ -12,10 +12,14 @@ export function Scanner({
   items,
   close,
   save,
+  find,
+  allowCreate = true,
 }: {
   items: Item[];
   close: () => void;
-  save: (product: ScannedProduct, item: Item | null) => boolean;
+  save: (product: ScannedProduct, item: Item | null) => Promise<boolean>;
+  find: (barcode: string) => Promise<ScannedProduct | null>;
+  allowCreate?: boolean;
 }) {
   const [permission, request] = useCameraPermissions();
   const [code, setCode] = useState(''),
@@ -47,7 +51,7 @@ export function Scanner({
       if (!/^\d{8,14}$/.test(barcode))
         throw new Error('Indica um código com 8 a 14 algarismos.');
       setCode(barcode);
-      const known = findScannedProduct(barcode);
+      const known = await find(barcode);
       if (known) {
         setProduct({
           barcode,
@@ -82,7 +86,7 @@ export function Scanner({
       setBusy(false);
     }
   }
-  function register() {
+  async function register() {
     if (!product || saving.current) return;
     saving.current = true;
     const name = newName.trim();
@@ -101,7 +105,7 @@ export function Scanner({
       ? null
       : { id, name, quantity: 0, minimum: 1, unit: 'un', location: '' };
     if (
-      save(
+      await save(
         {
           barcode: product.barcode,
           name: product.name || name || target?.name || 'Produto',
@@ -281,17 +285,28 @@ export function Scanner({
                     }}
                   />
                 ))}
-              <Field
-                label="Ou criar artigo"
-                value={newName}
-                maxLength={150}
-                onChangeText={(v) => {
-                  setNewName(v);
-                  setSelection('');
-                }}
-                placeholder="Ex. Arroz agulha"
+              {allowCreate && (
+                <Field
+                  label="Ou criar artigo"
+                  value={newName}
+                  maxLength={150}
+                  onChangeText={(v) => {
+                    setNewName(v);
+                    setSelection('');
+                  }}
+                  placeholder="Ex. Arroz agulha"
+                />
+              )}
+              {!allowCreate && (
+                <Text style={s.small}>
+                  Para associar a um novo artigo, cria-o primeiro no inventário
+                  com a unidade un.
+                </Text>
+              )}
+              <Button
+                label="Adicionar uma embalagem"
+                onPress={() => void register()}
               />
-              <Button label="Adicionar uma embalagem" onPress={register} />
             </>
           )}
         </ScrollView>

@@ -10,6 +10,7 @@ import {
   saveItem,
   initializeScannedProducts,
   addScannedProduct,
+  findScannedProduct,
   type ScannedProduct,
 } from './src/storage';
 import { Scanner } from './src/scanner';
@@ -98,7 +99,8 @@ function Local({ onShared }: { onShared: () => void }) {
         <Scanner
           items={items}
           close={() => setScanner(false)}
-          save={(product: ScannedProduct, item: Item | null) => {
+          find={async (barcode) => findScannedProduct(barcode)}
+          save={async (product: ScannedProduct, item: Item | null) => {
             try {
               addScannedProduct(product, item);
               setItems(loadItems());
