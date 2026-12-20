@@ -11,7 +11,8 @@ type Kind =
   | 'adjust_inventory'
   | 'manage_inventory_item'
   | 'add_scanned_product'
-  | 'create_scanned_item';
+  | 'create_scanned_item'
+  | 'adjust_product_stock';
 type Command = { kind: Kind; args: Record<string, unknown>; userId: string };
 let busy = false;
 function client() {
@@ -59,6 +60,28 @@ export async function scannedProduct(household: string, barcode: string) {
         itemId: row.item_id,
       }
     : null;
+}
+export async function productsForHouseholdItem(
+  household: string,
+  itemId: string,
+) {
+  const rows =
+    checked(
+      await client()
+        .from('household_products')
+        .select('barcode,name,brand,package_label,item_id,quantity')
+        .eq('household_id', household)
+        .eq('item_id', itemId)
+        .order('name'),
+    ) ?? [];
+  return rows.map((row) => ({
+    barcode: row.barcode,
+    name: row.name,
+    brand: row.brand,
+    size: row.package_label,
+    itemId: row.item_id,
+    count: Number(row.quantity),
+  }));
 }
 export async function members(
   household: string,
@@ -141,7 +164,9 @@ export async function command(
       ) {
         await SecureStore.deleteItemAsync(pendingKey);
         throw new Error(
-          'Operação recusada. Atualiza os dados e verifica os valores.',
+          kind === 'adjust_inventory'
+            ? 'Não foi possível ajustar o stock. Toca no nome do artigo para escolher o produto consumido, ou atualiza os dados.'
+            : 'Operação recusada. Atualiza os dados e verifica os valores.',
         );
       }
       throw new Error(

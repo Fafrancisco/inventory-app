@@ -5,6 +5,7 @@ const commands = new Set([
   'manage_inventory_item',
   'add_scanned_product',
   'create_scanned_item',
+  'adjust_product_stock',
 ]);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fields: Record<string, string[]> = {
@@ -16,6 +17,13 @@ const fields: Record<string, string[]> = {
     'p_minimum',
     'p_unit',
     'p_location',
+    'p_request_id',
+  ],
+  adjust_product_stock: [
+    'p_household',
+    'p_item',
+    'p_barcode',
+    'p_delta',
     'p_request_id',
   ],
   create_scanned_item: [
@@ -55,10 +63,7 @@ export async function POST(request: Request) {
   const url = process.env.SUPABASE_URL,
     key = process.env.SUPABASE_ANON_KEY;
   if (!url || !key)
-    return Response.json(
-      { error: 'Serviço não configurado' },
-      { status: 503 },
-    );
+    return Response.json({ error: 'Serviço não configurado' }, { status: 503 });
   if (!token)
     return Response.json({ error: 'Sessão necessária' }, { status: 401 });
   let origin: URL;
@@ -74,10 +79,7 @@ export async function POST(request: Request) {
     )
       throw Error();
   } catch {
-    return Response.json(
-      { error: 'Serviço não configurado' },
-      { status: 503 },
-    );
+    return Response.json({ error: 'Serviço não configurado' }, { status: 503 });
   }
   let body: unknown;
   try {
@@ -108,6 +110,7 @@ export async function POST(request: Request) {
         'adjust_inventory',
         'manage_inventory_item',
         'add_scanned_product',
+        'adjust_product_stock',
       ].includes(kind)
         ? ['p_item']
         : []),
@@ -126,10 +129,7 @@ export async function POST(request: Request) {
     if (identity.status === 401 || identity.status === 403)
       return Response.json({ error: 'Sessão inválida' }, { status: 401 });
     if (!identity.ok)
-      return Response.json(
-        { error: 'Serviço indisponível' },
-        { status: 503 },
-      );
+      return Response.json({ error: 'Serviço indisponível' }, { status: 503 });
     const response = await fetch(new URL(`/rest/v1/rpc/${kind}`, origin), {
       method: 'POST',
       headers: { ...headers, 'Content-Type': 'application/json' },
@@ -147,9 +147,6 @@ export async function POST(request: Request) {
     }
     return Response.json({ result: data });
   } catch {
-    return Response.json(
-      { error: 'Serviço indisponível' },
-      { status: 503 },
-    );
+    return Response.json({ error: 'Serviço indisponível' }, { status: 503 });
   }
 }

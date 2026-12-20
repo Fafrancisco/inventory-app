@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { Item, quantityAfterChange } from './src/domain';
+import { Item } from './src/domain';
 import {
   deleteItem,
   initialize,
@@ -11,6 +11,9 @@ import {
   initializeScannedProducts,
   addScannedProduct,
   findScannedProduct,
+  listProductsWithStock,
+  adjustProductStock,
+  adjustLocalItem,
   type ScannedProduct,
 } from './src/storage';
 import { Scanner } from './src/scanner';
@@ -31,10 +34,19 @@ function Local({ onShared }: { onShared: () => void }) {
       setReady(true);
       setError('');
       return true;
-    } catch {
-      setError(
-        'Não foi possível aceder aos dados neste dispositivo. Tenta novamente.',
-      );
+    } catch (e) {
+      const message = e instanceof Error ? e.message : '';
+      if (message === 'Escolhe o produto que consumiste.')
+        setError('Toca no nome do artigo para escolher o produto consumido.');
+      else if (
+        message ===
+        'Não é possível alterar a unidade enquanto existem embalagens identificadas.'
+      )
+        setError(message);
+      else
+        setError(
+          'Não foi possível aceder aos dados neste dispositivo. Tenta novamente.',
+        );
       return false;
     }
   }
@@ -60,7 +72,12 @@ function Local({ onShared }: { onShared: () => void }) {
             {!ready && !!error && (
               <Button
                 label="Tentar novamente"
-                onPress={() => void run(initialize)}
+                onPress={() =>
+                  void run(() => {
+                    initialize();
+                    initializeScannedProducts();
+                  })
+                }
               />
             )}
           </>
@@ -75,14 +92,11 @@ function Local({ onShared }: { onShared: () => void }) {
             }),
           )
         }
-        adjust={(item, delta) =>
-          run(() =>
-            saveItem({
-              ...item,
-              quantity: quantityAfterChange(item.quantity, delta),
-            }),
-          )
+        loadProducts={async (item) => listProductsWithStock(item.id)}
+        adjustProduct={(item, barcode, delta) =>
+          run(() => adjustProductStock(item.id, barcode, delta))
         }
+        adjust={(item, delta) => run(() => adjustLocalItem(item, delta))}
         remove={(item) => run(() => deleteItem(item.id))}
         settings={
           <>

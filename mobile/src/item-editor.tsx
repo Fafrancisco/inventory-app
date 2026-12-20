@@ -1,4 +1,5 @@
-import { productsForItem } from './storage';
+import { ProductStockView } from './product-stock-view';
+import type { ProductStock } from './product-stock';
 import { ItemIcon } from './item-icon';
 import React, { useState } from 'react';
 import {
@@ -20,6 +21,12 @@ export type Operations = {
   save: (item: Item) => Promise<boolean>;
   adjust: (item: Item, delta: number) => Promise<boolean>;
   remove: (item: Item) => Promise<boolean>;
+  loadProducts?: (item: Item) => Promise<ProductStock[]>;
+  adjustProduct?: (
+    item: Item,
+    barcode: string,
+    delta: number,
+  ) => Promise<boolean>;
 };
 export type Editor =
   { mode: 'new' } | { mode: 'edit' | 'adjust' | 'buy'; item: Item };
@@ -33,6 +40,8 @@ export function ItemEditor({
   save,
   adjust,
   remove,
+  loadProducts,
+  adjustProduct,
 }: Operations & {
   editor: Editor;
   close: () => void;
@@ -203,30 +212,15 @@ export function ItemEditor({
                 </View>
               </>
             )}
-            {local &&
-              item &&
-              !changing &&
-              productsForItem(item.id).length > 0 && (
-                <View style={s.note}>
-                  <Text style={s.name}>Produtos associados</Text>
-                  {productsForItem(item.id).map((product) => (
-                    <Text key={product.barcode} style={s.body}>
-                      {[
-                        product.name,
-                        product.brand,
-                        product.size,
-                        product.barcode,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </Text>
-                  ))}
-                  <Text style={s.small}>
-                    A quantidade é registada por artigo. O detalhe não indica
-                    quantas embalagens de cada marca estão disponíveis.
-                  </Text>
-                </View>
-              )}
+            {item && !changing && loadProducts && adjustProduct && (
+              <ProductStockView
+                item={item}
+                disabled={disabled}
+                load={loadProducts}
+                adjust={adjustProduct}
+                onChanged={close}
+              />
+            )}
             {item && !changing && (
               <Pressable
                 accessibilityRole="button"

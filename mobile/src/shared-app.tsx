@@ -468,6 +468,21 @@ function Households({ userId }: { userId: string }) {
             reload,
           );
         }}
+        loadProducts={(item) =>
+          remote.productsForHouseholdItem(home.id, item.id)
+        }
+        adjustProduct={(item, barcode, delta) =>
+          perform(
+            () =>
+              remote.command('adjust_product_stock', {
+                p_household: home.id,
+                p_item: item.id,
+                p_barcode: barcode,
+                p_delta: delta,
+              }),
+            reload,
+          )
+        }
         adjust={(item, delta) =>
           perform(
             () =>
