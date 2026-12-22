@@ -15,6 +15,18 @@ type Kind =
   | 'adjust_product_stock';
 type Command = { kind: Kind; args: Record<string, unknown>; userId: string };
 let busy = false;
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 function client() {
   if (!supabase) throw new Error('Configura o Supabase de desenvolvimento.');
   return supabase;
@@ -142,7 +154,7 @@ export async function command(
     await SecureStore.setItemAsync(pendingKey, JSON.stringify(current));
     let response: Response;
     try {
-      response = await fetch(`${origin}/api/inventory-command`, {
+      response = await fetchWithTimeout(`${origin}/api/inventory-command`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -179,6 +191,58 @@ export async function command(
       );
     await SecureStore.deleteItemAsync(pendingKey);
     return result?.result;
+  } finally {
+    busy = false;
+  }
+}
+
+/** Ask the server to resolve the original request before clearing it locally. */
+export async function resolvePending(): Promise<'applied' | 'cancelled'> {
+  if (busy) throw new Error('Aguarda pela operação em curso.');
+  busy = true;
+  try {
+    const current = await pending();
+    const { data, error } = await client().auth.getSession();
+    if (
+      error ||
+      !data.session ||
+      !current ||
+      current.userId !== data.session.user.id
+    )
+      throw new Error('Inicia sessão com a conta que começou a operação.');
+    const requestId = current.args.p_request_id;
+    const household =
+      current.kind === 'create_household' ? null : current.args.p_household;
+    if (
+      typeof requestId !== 'string' ||
+      (household !== null && typeof household !== 'string')
+    )
+      throw new Error('Operação pendente inválida.');
+    const response = await fetchWithTimeout(
+      `${apiOrigin(process.env.EXPO_PUBLIC_API_URL)}/api/inventory-command`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${data.session.access_token}`,
+        },
+        body: JSON.stringify({
+          kind: 'resolve_pending_command',
+          args: {
+            p_request_id: requestId,
+            p_household: household,
+            p_kind: current.kind,
+          },
+        }),
+      },
+    );
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !['applied', 'cancelled'].includes(result?.result))
+      throw new Error(
+        'Não foi possível confirmar o estado. Verifica a ligação e tenta novamente.',
+      );
+    await SecureStore.deleteItemAsync(pendingKey);
+    return result.result;
   } finally {
     busy = false;
   }

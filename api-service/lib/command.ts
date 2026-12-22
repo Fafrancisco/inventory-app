@@ -6,9 +6,11 @@ const commands = new Set([
   'add_scanned_product',
   'create_scanned_item',
   'adjust_product_stock',
+  'resolve_pending_command',
 ]);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fields: Record<string, string[]> = {
+  resolve_pending_command: ['p_request_id', 'p_household', 'p_kind'],
   create_household: ['p_name', 'p_request_id'],
   create_inventory_item: [
     'p_household',
@@ -105,7 +107,11 @@ export async function POST(request: Request) {
     !allowed.every((k) => Object.hasOwn(input, k)) ||
     ![
       'p_request_id',
-      ...(kind === 'create_household' ? [] : ['p_household']),
+      ...(kind === 'create_household' ||
+      (kind === 'resolve_pending_command' &&
+        input.p_kind === 'create_household')
+        ? []
+        : ['p_household']),
       ...([
         'adjust_inventory',
         'manage_inventory_item',

@@ -225,6 +225,33 @@ function Households({ userId }: { userId: string }) {
               )
             }
           />
+          <Button
+            secondary
+            label="Resolver operação pendente"
+            disabled={busy}
+            onPress={() =>
+              Alert.alert(
+                'Resolver operação?',
+                'A app vai verificar se a alteração foi aplicada. Se ainda não tiver sido aplicada, será cancelada no servidor.',
+                [
+                  { text: 'Voltar', style: 'cancel' },
+                  {
+                    text: 'Resolver',
+                    onPress: () =>
+                      void perform(async () => {
+                        const result = await remote.resolvePending();
+                        await refresh(home);
+                        setMessage(
+                          result === 'applied'
+                            ? 'A alteração já tinha sido aplicada.'
+                            : 'A alteração foi cancelada e não será aplicada mais tarde.',
+                        );
+                      }),
+                  },
+                ],
+              )
+            }
+          />
         </View>
       )}
       {working && <ActivityIndicator color={c.primary} />}

@@ -106,4 +106,30 @@ describe('inventory command API', () => {
       '/rest/v1/rpc/adjust_product_stock',
     );
   });
+  it('aceita resolver uma casa pendente sem identificador de casa', async () => {
+    process.env = {
+      ...env,
+      SUPABASE_URL: 'https://example.supabase.co',
+      SUPABASE_ANON_KEY: 'public',
+    };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('{}', { status: 200 }))
+      .mockResolvedValueOnce(new Response('"cancelled"', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const args = {
+      p_request_id: '00000000-0000-0000-0000-000000000001',
+      p_household: null,
+      p_kind: 'create_household',
+    };
+    const r = await POST(
+      new Request('https://app.example/api/inventory-command', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer token' },
+        body: JSON.stringify({ kind: 'resolve_pending_command', args }),
+      }),
+    );
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ result: 'cancelled' });
+  });
 });
