@@ -14,12 +14,14 @@ export function Scanner({
   save,
   find,
   allowCreate = true,
+  restore,
 }: {
   items: Item[];
   close: () => void;
   save: (product: ScannedProduct, item: Item | null) => Promise<boolean>;
   find: (barcode: string) => Promise<ScannedProduct | null>;
   allowCreate?: boolean;
+  restore?: (product: ScannedProduct) => Promise<boolean>;
 }) {
   const [permission, request] = useCameraPermissions();
   const [code, setCode] = useState(''),
@@ -32,6 +34,7 @@ export function Scanner({
   const [manual, setManual] = useState(false);
   const [saved, setSaved] = useState(false);
   const [associated, setAssociated] = useState(false);
+  const [archived, setArchived] = useState<ScannedProduct | null>(null);
   const saving = useRef(false);
   const locked = useRef(false),
     abort = useRef<AbortController | null>(null);
@@ -47,6 +50,7 @@ export function Scanner({
     setManual(false);
     setSaved(false);
     setAssociated(false);
+    setArchived(null);
     saving.current = false;
     try {
       const barcode = value.trim();
@@ -56,6 +60,7 @@ export function Scanner({
       const known = await find(barcode);
       if (known) {
         setAssociated(true);
+        if (known.archived) setArchived(known);
         setProduct({
           barcode,
           name: known.name,
@@ -187,6 +192,7 @@ export function Scanner({
                   setError('');
                   setSaved(false);
                   setAssociated(false);
+                  setArchived(null);
                 }}
               />
               <Button
@@ -280,48 +286,85 @@ export function Scanner({
                   />
                 </>
               )}
-              <Text style={s.heading}>Adicionar a</Text>
-              {associated && (
-                <Text style={s.small}>
-                  Este produto já está associado ao artigo selecionado.
-                </Text>
-              )}
-              {items
-                .filter((i) => i.unit === 'un')
-                .map((i) => (
+              {archived && restore && (
+                <View style={s.note}>
+                  <Text style={s.name}>
+                    Artigo arquivado · {archived.articleName}
+                  </Text>
+                  <Text style={s.body}>
+                    Podes restaurar este artigo e adicionar uma embalagem.
+                  </Text>
                   <Button
-                    key={i.id}
-                    label={(selection === i.id ? '✓ ' : '') + i.name}
-                    secondary
-                    disabled={associated && selection !== i.id}
-                    onPress={() => {
-                      setSelection(i.id);
-                      setNewName('');
+                    label="Restaurar e adicionar"
+                    disabled={busy}
+                    onPress={async () => {
+                      if (saving.current) return;
+                      saving.current = true;
+                      setBusy(true);
+                      try {
+                        if (await restore(archived)) {
+                          setProduct(null);
+                          setArchived(null);
+                          setCode('');
+                          setSaved(true);
+                        } else
+                          setError(
+                            'Não foi possível restaurar. Verifica o estado da operação.',
+                          );
+                      } finally {
+                        saving.current = false;
+                        setBusy(false);
+                      }
                     }}
                   />
-                ))}
-              {allowCreate && !associated && (
-                <Field
-                  label="Ou criar artigo"
-                  value={newName}
-                  maxLength={150}
-                  onChangeText={(v) => {
-                    setNewName(v);
-                    setSelection('');
-                  }}
-                  placeholder="Ex. Arroz agulha"
-                />
+                </View>
               )}
-              {!allowCreate && (
-                <Text style={s.small}>
-                  Para associar a um novo artigo, cria-o primeiro no inventário
-                  com a unidade un.
-                </Text>
+              {!archived && (
+                <>
+                  <Text style={s.heading}>Adicionar a</Text>
+                  {associated && (
+                    <Text style={s.small}>
+                      Este produto já está associado ao artigo selecionado.
+                    </Text>
+                  )}
+                  {items
+                    .filter((i) => i.unit === 'un')
+                    .map((i) => (
+                      <Button
+                        key={i.id}
+                        label={(selection === i.id ? '✓ ' : '') + i.name}
+                        secondary
+                        disabled={associated && selection !== i.id}
+                        onPress={() => {
+                          setSelection(i.id);
+                          setNewName('');
+                        }}
+                      />
+                    ))}
+                  {allowCreate && !associated && (
+                    <Field
+                      label="Ou criar artigo"
+                      value={newName}
+                      maxLength={150}
+                      onChangeText={(v) => {
+                        setNewName(v);
+                        setSelection('');
+                      }}
+                      placeholder="Ex. Arroz agulha"
+                    />
+                  )}
+                  {!allowCreate && (
+                    <Text style={s.small}>
+                      Para associar a um novo artigo, cria-o primeiro no
+                      inventário com a unidade un.
+                    </Text>
+                  )}
+                  <Button
+                    label="Adicionar uma embalagem"
+                    onPress={() => void register()}
+                  />
+                </>
               )}
-              <Button
-                label="Adicionar uma embalagem"
-                onPress={() => void register()}
-              />
             </>
           )}
         </ScrollView>

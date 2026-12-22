@@ -7,9 +7,11 @@ const commands = new Set([
   'create_scanned_item',
   'adjust_product_stock',
   'resolve_pending_command',
+  'restore_scanned_item',
 ]);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fields: Record<string, string[]> = {
+  restore_scanned_item: ['p_household', 'p_item', 'p_barcode', 'p_request_id'],
   resolve_pending_command: ['p_request_id', 'p_household', 'p_kind'],
   create_household: ['p_name', 'p_request_id'],
   create_inventory_item: [
@@ -117,6 +119,7 @@ export async function POST(request: Request) {
         'manage_inventory_item',
         'add_scanned_product',
         'adjust_product_stock',
+        'restore_scanned_item',
       ].includes(kind)
         ? ['p_item']
         : []),

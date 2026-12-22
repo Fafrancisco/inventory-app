@@ -43,6 +43,8 @@ export type ScannedProduct = {
   brand: string;
   size: string;
   itemId: string;
+  archived?: boolean;
+  articleName?: string;
 };
 export function initializeScannedProducts() {
   initializeLocalProducts(database);

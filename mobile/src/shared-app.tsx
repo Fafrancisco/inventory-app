@@ -542,6 +542,17 @@ function Households({ userId }: { userId: string }) {
           items={items}
           close={() => setScanner(false)}
           find={(barcode) => remote.scannedProduct(home.id, barcode)}
+          restore={(product) =>
+            perform(
+              () =>
+                remote.command('restore_scanned_item', {
+                  p_household: home.id,
+                  p_item: product.itemId,
+                  p_barcode: product.barcode,
+                }),
+              reload,
+            )
+          }
           save={(product, item) =>
             perform(
               () =>

@@ -12,7 +12,8 @@ type Kind =
   | 'manage_inventory_item'
   | 'add_scanned_product'
   | 'create_scanned_item'
-  | 'adjust_product_stock';
+  | 'adjust_product_stock'
+  | 'restore_scanned_item';
 type Command = { kind: Kind; args: Record<string, unknown>; userId: string };
 let busy = false;
 async function fetchWithTimeout(
@@ -63,15 +64,26 @@ export async function scannedProduct(household: string, barcode: string) {
       .eq('barcode', barcode)
       .maybeSingle(),
   );
-  return row
-    ? {
-        barcode: row.barcode,
-        name: row.name,
-        brand: row.brand,
-        size: row.package_label,
-        itemId: row.item_id,
-      }
-    : null;
+  if (!row) return null;
+  const article = checked(
+    await client()
+      .from('inventory_items')
+      .select('name,archived_at')
+      .eq('household_id', household)
+      .eq('id', row.item_id)
+      .maybeSingle(),
+  );
+  if (!article)
+    throw new Error('Não foi possível carregar o artigo associado.');
+  return {
+    barcode: row.barcode,
+    name: row.name,
+    brand: row.brand,
+    size: row.package_label,
+    itemId: row.item_id,
+    archived: !!article.archived_at,
+    articleName: article.name,
+  };
 }
 export async function productsForHouseholdItem(
   household: string,
