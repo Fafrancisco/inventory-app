@@ -2,7 +2,7 @@
   "expo": {
     "name": "A Minha Casa",
     "slug": "a-minha-casa",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/a-minha-casa-icon.png",
     "userInterfaceStyle": "light",
@@ -16,17 +16,41 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "pt.fafrancisco.aminhacasa.dev",
-      "versionCode": 3
+      "versionCode": 4,
+      "permissions": [
+        "android.permission.CAMERA"
+      ],
+      "runtimeVersion": {
+        "policy": "appVersion"
+      }
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      ["expo-camera", {"cameraPermission": "Permite usar a câmara para ler códigos de barras.", "recordAudioAndroid": false}],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Permite usar a câmara para ler códigos de barras.",
+          "recordAudioAndroid": false
+        }
+      ],
       "expo-sqlite",
       "expo-secure-store",
       "expo-web-browser"
     ],
-    "scheme": "aminhacasa"
+    "scheme": "aminhacasa",
+    "extra": {
+      "eas": {
+        "projectId": "1cc080a7-0eeb-4c3a-a894-2556f2acf6b0"
+      }
+    },
+    "owner": "fafrancisco",
+    "updates": {
+      "url": "https://u.expo.dev/1cc080a7-0eeb-4c3a-a894-2556f2acf6b0",
+      "requestHeaders": {
+        "expo-channel-name": "production"
+      }
+    }
   }
 }
