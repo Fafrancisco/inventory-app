@@ -28,7 +28,7 @@ jobs:
         env:
           EXPO_PUBLIC_SUPABASE_URL: ${{ vars.INVENTORY_DEV_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.INVENTORY_DEV_SUPABASE_ANON_KEY }}
-          EXPO_PUBLIC_API_URL: ${{ vars.INVENTORY_DEV_API_URL }}
+          EXPO_PUBLIC_API_URL: https://inventory-app-api-ff.vercel.app
           KEYSTORE_BASE64: ${{ secrets.INVENTORY_ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.INVENTORY_ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.INVENTORY_ANDROID_KEY_ALIAS }}
@@ -44,7 +44,7 @@ jobs:
         env:
           EXPO_PUBLIC_SUPABASE_URL: ${{ vars.INVENTORY_DEV_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.INVENTORY_DEV_SUPABASE_ANON_KEY }}
-          EXPO_PUBLIC_API_URL: ${{ vars.INVENTORY_DEV_API_URL }}
+          EXPO_PUBLIC_API_URL: https://inventory-app-api-ff.vercel.app
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/inventory-release.keystore
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.INVENTORY_ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.INVENTORY_ANDROID_KEY_ALIAS }}
