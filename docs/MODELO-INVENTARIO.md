@@ -1,5 +1,7 @@
 # Modelo de inventário
 
+**Estado dos ambientes:** desde 24 de dezembro de 2026, `inventory-app-dev` é utilizado como produção pessoal e pode conter dados reais. As referências a dados descartáveis e a ambientes de desenvolvimento neste documento descrevem o trabalho anterior e não autorizam apagar ou modificar dados de produção para testes.
+
 A primeira versão utilizável começa com dados novos. Os artigos locais e partilhados existentes são dados de desenvolvimento e não precisam de ser convertidos. O esquema inicial deverá ser versionado para permitir criar ambientes novos de forma reproduzível.
 
 ## Conceitos
