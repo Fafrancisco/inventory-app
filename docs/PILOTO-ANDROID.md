@@ -1,6 +1,8 @@
 # Piloto Android
 
-O identificador do piloto é `pt.fafrancisco.aminhacasa.dev` e o esquema OAuth é `aminhacasa://auth/callback`. O piloto aponta para os projetos de desenvolvimento Vercel e Supabase. Os valores públicos de ambiente são compilados na app e não devem conter chaves de serviço.
+**Produção pessoal desde 24 de dezembro de 2026:** os projetos `inventory-app-dev` do Supabase e da Vercel são os serviços reais da aplicação, apesar do nome histórico. Não existe ambiente de desenvolvimento isolado. Não executar testes mutáveis, scripts de limpeza ou migrações não revistas sobre esses projetos. A Reward App utiliza um projeto separado e não deve ser alterada.
+
+O identificador do APK atual é `pt.fafrancisco.aminhacasa.dev` e o esquema OAuth é `aminhacasa://auth/callback`. Aponta para os projetos Vercel e Supabase agora usados em produção. Os valores públicos de ambiente são compilados na app e não devem conter chaves de serviço. Alterar o identificador Android cria uma instalação distinta e não uma atualização da aplicação atual.
 
 A chave de assinatura local do piloto é independente da reward-app e está fora do repositório, no diretório `private-signing` da pasta de trabalho Inventory App. A palavra-passe encontra-se no Porta-chaves do macOS, serviço `A Minha Casa Android Pilot Signing`, conta `inventory-pilot`. O ficheiro da chave e a palavra-passe devem ser guardados num local seguro e sujeitos a cópia de segurança antes de se depender deles para atualizações do piloto. Nunca incluir a chave ou a palavra-passe no Git.
 
