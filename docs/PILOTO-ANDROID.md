@@ -9,3 +9,9 @@ A chave de assinatura local do piloto é independente da reward-app e está fora
 O APK de piloto não é uma publicação na Play Store. O login Google exige configuração do OAuth Google e das URLs permitidas no Supabase, além de teste no Android instalado. A leitura de códigos físicos e o percurso entre dois dispositivos também exigem validação.
 
 O workflow de assinatura em `.github/workflows/mobile-apk.yml` usa o endereço público de produção da API, duas variáveis públicas do Supabase e quatro segredos para assinatura, registados no GitHub. Os nomes das variáveis do Supabase contêm `DEV` por razões históricas e têm de apontar para o projeto de produção. A criação do APK local não configura automaticamente esses valores no GitHub. O workflow manual tem de estar disponível na branch predefinida para ser lançado pelo GitHub.
+
+## Atualizações OTA
+
+O APK 1.0.3 usa o projeto Expo `@fafrancisco/a-minha-casa`, canal `production` e runtime Android `1.0.3`. Verificar alterações e testes antes de publicar, pois os dispositivos com este APK recebem atualizações desse canal automaticamente. Para publicar uma atualização compatível, executar a partir de `mobile/`: `npx eas-cli@latest update --platform android --channel production --environment production --message "Descrição" --non-interactive`. As três variáveis `EXPO_PUBLIC_*` de produção estão configuradas no projeto Expo e são públicas no cliente.
+
+Para alterações apenas de JavaScript ou recursos suportados, manter `expo.version` igual para continuar no mesmo runtime. Para alterações nativas (incluindo ícone, permissões, dependências nativas e SDK), incrementar a versão e o `versionCode`, compilar e distribuir um novo APK com a chave existente antes de publicar atualizações para o novo runtime. O APK 1.0.2 e anteriores não recebem OTA.
