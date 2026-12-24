@@ -108,6 +108,7 @@ export function SharedApp({ onLocal }: { onLocal: () => void }) {
 
 function Households({ userId }: { userId: string }) {
   const generation = useRef(0);
+  const initialSelection = useRef(true);
   const [working, setWorking] = useState(false);
   const [scanner, setScanner] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -145,7 +146,17 @@ function Households({ userId }: { userId: string }) {
           })),
         );
         setMembers(people);
-      } else setHomes(rows);
+      } else {
+        const houses = rows as House[];
+        setHomes(houses);
+        if (initialSelection.current) {
+          initialSelection.current = false;
+          if (houses.length === 1) {
+            await select(houses[0]);
+            return;
+          }
+        }
+      }
       setPending(!!operation);
       setFailed(false);
     } catch {
@@ -283,6 +294,12 @@ function Households({ userId }: { userId: string }) {
       }
     />
   );
+  if (!home && loading && initialSelection.current)
+    return (
+      <SafeAreaView style={[s.screen, { justifyContent: 'center' }]}>
+        <ActivityIndicator color={c.primary} />
+      </SafeAreaView>
+    );
   if (!home)
     return (
       <SafeAreaView style={s.screen}>
