@@ -1,6 +1,6 @@
 # Piloto Android
 
-**Produção pessoal desde 24 de dezembro de 2026:** os projetos `inventory-app-dev` do Supabase e da Vercel são os serviços reais da aplicação, apesar do nome histórico. Não existe ambiente de desenvolvimento isolado. Não executar testes mutáveis, scripts de limpeza ou migrações não revistas sobre esses projetos. A Reward App utiliza um projeto separado e não deve ser alterada.
+**Produção pessoal desde 24 de dezembro de 2026:** o projeto Supabase `inventory-app` e o projeto Vercel `inventory-app-api` são os serviços reais da aplicação. Ambos eram anteriormente designados `inventory-app-dev`. O endereço da API incluído no APK continua a ser `https://inventory-app-dev-three.vercel.app`; mantê-lo funcional em futuras publicações. Não existe ambiente de desenvolvimento isolado. Não executar testes mutáveis, scripts de limpeza ou migrações não revistas sobre esses projetos. A Reward App utiliza um projeto separado e não deve ser alterada.
 
 O identificador do APK atual é `pt.fafrancisco.aminhacasa.dev` e o esquema OAuth é `aminhacasa://auth/callback`. Aponta para os projetos Vercel e Supabase agora usados em produção. Os valores públicos de ambiente são compilados na app e não devem conter chaves de serviço. Alterar o identificador Android cria uma instalação distinta e não uma atualização da aplicação atual.
 

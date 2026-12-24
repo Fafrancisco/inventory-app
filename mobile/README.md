@@ -1,6 +1,6 @@
 # A Minha Casa — app Android
 
-**Produção pessoal:** desde 24 de dezembro de 2026, os projetos Supabase e Vercel chamados `inventory-app-dev` são usados para dados reais de produção. O sufixo é histórico; não existe um ambiente de desenvolvimento separado. Não executar testes destrutivos nem limpar dados nesses projetos.
+**Produção pessoal:** os projetos Supabase `inventory-app` e Vercel `inventory-app-api` são usados para dados reais de produção. Ambos se chamavam `inventory-app-dev`; não existe um ambiente de desenvolvimento separado. Não executar testes destrutivos nem limpar dados nesses projetos.
 
 Instalar dependências com `npm ci`; executar `npm run typecheck`, `npm test` e `npx expo start` para desenvolvimento. Consultar `../docs/PLANO-REFORMULACAO.md` antes de configurar o backend.
 
