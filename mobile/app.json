@@ -2,23 +2,21 @@
   "expo": {
     "name": "A Minha Casa",
     "slug": "a-minha-casa",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/a-minha-casa-icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#006b57",
+        "foregroundImage": "./assets/a-minha-casa-icon.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "pt.fafrancisco.aminhacasa.dev",
-      "versionCode": 2
+      "versionCode": 3
     },
     "web": {
       "favicon": "./assets/favicon.png"
