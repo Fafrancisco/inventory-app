@@ -1,0 +1,59 @@
+name: Mobile CI
+on:
+  push:
+    paths: ['mobile/**', 'supabase/**', '.github/workflows/mobile-ci.yml']
+  pull_request:
+    paths: ['mobile/**', 'supabase/**', '.github/workflows/mobile-ci.yml']
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+  database-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:test-only@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/bootstrap.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208105319_shared_inventory.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208110319_item_management.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208112224_household_members.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261219120000_product_catalog.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261219121000_add_scanned_product.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261219122000_create_scanned_item.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261220120000_product_stock.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261220123000_resolve_pending.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222190000_restore_scanned_item.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/security.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/product_catalog.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/scanned_product.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/create_scanned_item.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/product_stock.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/resolve_pending.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/restore_scanned_item.sql
+      - run: bash supabase/tests/concurrency.sh
+      - run: bash supabase/tests/product_stock_concurrency.sh
+      - run: bash supabase/tests/resolve_pending_concurrency.sh

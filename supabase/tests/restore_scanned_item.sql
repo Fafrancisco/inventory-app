@@ -1,0 +1,20 @@
+begin;
+insert into auth.users(id) values ('ad000000-0000-0000-0000-000000000001'),('ad000000-0000-0000-0000-000000000002');
+insert into public.households(id,name) values ('ad000000-0000-0000-0000-000000000003','teste');
+insert into public.household_members values ('ad000000-0000-0000-0000-000000000003','ad000000-0000-0000-0000-000000000001');
+insert into public.inventory_items(id,household_id,name,unit,quantity) values ('ad000000-0000-0000-0000-000000000004','ad000000-0000-0000-0000-000000000003','Arroz','un',1);
+insert into public.household_products(household_id,barcode,item_id,name,quantity) values ('ad000000-0000-0000-0000-000000000003','0000000000001','ad000000-0000-0000-0000-000000000004','Arroz A',1);
+set local role authenticated;
+select set_config('request.jwt.claim.sub','ad000000-0000-0000-0000-000000000001',true);
+select public.manage_inventory_item('ad000000-0000-0000-0000-000000000003','ad000000-0000-0000-0000-000000000004',null,null,null,null,true,'ad000000-0000-0000-0000-000000000005');
+select public.restore_scanned_item('ad000000-0000-0000-0000-000000000003','ad000000-0000-0000-0000-000000000004','0000000000001','ad000000-0000-0000-0000-000000000006');
+select public.restore_scanned_item('ad000000-0000-0000-0000-000000000003','ad000000-0000-0000-0000-000000000004','0000000000001','ad000000-0000-0000-0000-000000000006');
+do $$ begin
+ if (select quantity from public.inventory_items where id='ad000000-0000-0000-0000-000000000004')<>2 or (select archived_at from public.inventory_items where id='ad000000-0000-0000-0000-000000000004') is not null or (select quantity from public.household_products where barcode='0000000000001')<>2 then raise exception 'incorrect restoration or duplicate'; end if;
+ if public.resolve_pending_command('ad000000-0000-0000-0000-000000000006','ad000000-0000-0000-0000-000000000003','restore_scanned_item') <> 'applied' then raise exception 'restore not resolved'; end if;
+ if public.resolve_pending_command('ad000000-0000-0000-0000-000000000007','ad000000-0000-0000-0000-000000000003','restore_scanned_item') <> 'cancelled' then raise exception 'restore not cancelled'; end if;
+ begin perform public.restore_scanned_item('ad000000-0000-0000-0000-000000000003','ad000000-0000-0000-0000-000000000004','0000000000001','ad000000-0000-0000-0000-000000000007'); raise exception 'cancelled restore executed'; exception when raise_exception then if sqlerrm='cancelled restore executed' then raise; end if; end;
+end $$;
+select set_config('request.jwt.claim.sub','ad000000-0000-0000-0000-000000000002',true);
+do $$ begin begin perform public.restore_scanned_item('ad000000-0000-0000-0000-000000000003','ad000000-0000-0000-0000-000000000004','0000000000001','ad000000-0000-0000-0000-000000000008'); raise exception 'unauthorized'; exception when raise_exception then if sqlerrm='unauthorized' then raise; end if; end; end $$;
+rollback;
