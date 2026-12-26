@@ -1,3 +1,4 @@
+import { LocationField, suggestLocation } from './location';
 import { ProductStockView } from './product-stock-view';
 import type { ProductStock } from './product-stock';
 import { ItemIcon } from './item-icon';
@@ -29,10 +30,13 @@ export type Operations = {
   ) => Promise<boolean>;
 };
 export type Editor =
-  { mode: 'new' } | { mode: 'edit' | 'adjust' | 'buy'; item: Item };
+  | { mode: 'new'; place?: string | null }
+  | { mode: 'edit' | 'adjust' | 'buy'; item: Item };
 export const decimal = (n: number) => String(n).replace('.', ',');
 export function ItemEditor({
   editor,
+  act,
+  items,
   close,
   local,
   disabled,
@@ -44,6 +48,8 @@ export function ItemEditor({
   adjustProduct,
 }: Operations & {
   editor: Editor;
+  act: import('./workflows').Act;
+  items: Item[];
   close: () => void;
   local: boolean;
   disabled: boolean;
@@ -51,11 +57,21 @@ export function ItemEditor({
 }) {
   const item = editor.mode === 'new' ? undefined : editor.item;
   const [name, setName] = useState(item?.name ?? '');
-  const [quantity, setQuantity] = useState('1');
+  const [quantity, setQuantity] = useState(
+    editor.mode === 'buy' && item
+      ? decimal(Math.max(1, Math.floor(item.minimum - item.quantity) + 1))
+      : '1',
+  );
   const [minimum, setMinimum] = useState(decimal(item?.minimum ?? 1));
   const [unit, setUnit] = useState(item?.unit ?? 'un');
-  const [location, setLocation] = useState(item?.location ?? '');
+  const [chosenLocation, setLocation] = useState(item?.location || null);
+  const location =
+    chosenLocation ??
+    suggestLocation(items, name, editor.mode === 'new' ? editor.place : null);
   const [error, setError] = useState('');
+  const [moving, setMoving] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const viewing = editor.mode === 'edit' && !editing;
   const buy = editor.mode === 'buy';
   const changing = buy || editor.mode === 'adjust';
   const title = buy
@@ -81,6 +97,7 @@ export function ItemEditor({
       if (await adjust(item, direction * q)) close();
       return;
     }
+    if (!location.trim()) return setError('Escolhe ou escreve um local.');
     if (!name.trim() || !unit.trim())
       return setError('Indica o nome e a unidade do artigo.');
     if (
@@ -95,12 +112,21 @@ export function ItemEditor({
     )
       close();
   }
-  const action = local ? 'Eliminar' : 'Arquivar';
+  function back() {
+    if (!editing || !item) return close();
+    setName(item.name);
+    setUnit(item.unit);
+    setMinimum(decimal(item.minimum));
+    setLocation(item.location || null);
+    setError('');
+    setEditing(false);
+  }
+  const action = 'Arquivar';
   function confirmRemoval(target: Item) {
     Alert.alert(
       action + ' ' + target.name + '?',
       local
-        ? 'O artigo será eliminado deste dispositivo.'
+        ? 'Podes restaurar este artigo no separador Casa.'
         : 'O artigo sai do inventário da casa. O histórico fica guardado.',
       [
         { text: 'Cancelar', style: 'cancel' },
@@ -115,30 +141,119 @@ export function ItemEditor({
     );
   }
   return (
-    <Modal statusBarTranslucent animationType="slide" onRequestClose={close}>
+    <Modal statusBarTranslucent animationType="slide" onRequestClose={back}>
       <SafeAreaView style={s.screen}>
         <KeyboardAvoidingView
           style={s.grow}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           <ScrollView
+            key={editing ? 'edit' : 'view'}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={s.content}
           >
             <View style={s.row}>
-              <Text style={[s.heading, s.grow]}>{title}</Text>
-              <Tool icon="close" label="Fechar" onPress={close} />
+              <Text style={[s.heading, s.grow]}>
+                {viewing ? 'Detalhe do artigo' : title}
+              </Text>
+              <Tool
+                icon={editing ? 'arrow-left' : 'close'}
+                label={editing ? 'Voltar sem guardar' : 'Fechar'}
+                onPress={back}
+              />
             </View>
-            {changing && item ? (
+            {viewing && item && (
+              <View style={[s.row, { paddingVertical: 8 }]}>
+                <ItemIcon name={item.name} barcodes={item.barcodes} />
+                <View style={[s.grow, s.stack]}>
+                  <Text style={s.heading}>{item.name}</Text>
+                  <Text style={s.body}>
+                    {item.location || 'Sem local'} · Mín.{' '}
+                    {decimal(item.minimum)} {item.unit}
+                  </Text>
+                </View>
+                <Text style={[s.heading, { maxWidth: '45%' }]}>
+                  {decimal(item.quantity)} {item.unit}
+                </Text>
+              </View>
+            )}
+            {viewing && item && (
+              <View style={s.row}>
+                <View style={s.grow}>
+                  <Button
+                    label={moving ? 'Cancelar mudança' : 'Mudar local'}
+                    icon="map-marker-outline"
+                    secondary
+                    disabled={disabled}
+                    onPress={() => {
+                      setMoving(!moving);
+                      setLocation(item.location || null);
+                    }}
+                  />
+                </View>
+                <Tool
+                  icon="archive-outline"
+                  label="Arquivar artigo"
+                  disabled={disabled}
+                  onPress={() => confirmRemoval(item)}
+                />
+              </View>
+            )}
+            {moving && viewing && item && (
+              <View style={s.note}>
+                <LocationField
+                  items={items}
+                  value={location}
+                  choose={setLocation}
+                  suggested={chosenLocation === null}
+                />
+                <Button
+                  disabled={
+                    disabled ||
+                    !location.trim() ||
+                    location.trim() === item.location
+                  }
+                  label={'Mover todo o stock para ' + location.trim()}
+                  onPress={async () => {
+                    if (await save({ ...item, location: location.trim() }))
+                      close();
+                  }}
+                />
+              </View>
+            )}
+            {editing && item && (
+              <LocationField
+                suggested={chosenLocation === null}
+                items={items}
+                value={location}
+                choose={setLocation}
+              />
+            )}
+            {item && viewing && !moving && loadProducts && adjustProduct && (
+              <ProductStockView
+                item={item}
+                disabled={disabled}
+                load={loadProducts}
+                adjust={adjustProduct}
+                targets={items.filter(
+                  (i) => i.id !== item.id && i.unit === 'un',
+                )}
+                move={(barcode, target) =>
+                  act({ type: 'relink', id: item.id, target, barcode })
+                }
+                onChanged={close}
+              />
+            )}
+            {viewing ? null : changing && item ? (
               <>
                 <View style={s.note}>
                   <View style={s.row}>
-                    <ItemIcon name={item.name} />
+                    <ItemIcon name={item.name} barcodes={item.barcodes} />
                     <Text style={[s.name, s.grow]}>{item.name}</Text>
                   </View>
                   <Text style={s.body}>
-                    Em casa · {decimal(item.quantity)} {item.unit} / Mínimo ·{' '}
-                    {decimal(item.minimum)} {item.unit}
+                    {item.location || 'Sem local'} · {decimal(item.quantity)}{' '}
+                    {item.unit} / Mínimo · {decimal(item.minimum)} {item.unit}
                   </Text>
                 </View>
                 <Field
@@ -170,6 +285,14 @@ export function ItemEditor({
                   value={name}
                   onChangeText={setName}
                 />
+                {!item && (
+                  <LocationField
+                    suggested={chosenLocation === null}
+                    items={items}
+                    value={location}
+                    choose={setLocation}
+                  />
+                )}
                 <View style={s.row}>
                   {!item && (
                     <View style={s.grow}>
@@ -191,13 +314,6 @@ export function ItemEditor({
                     />
                   </View>
                 </View>
-                <Field
-                  label="Local"
-                  maxLength={100}
-                  value={location}
-                  onChangeText={setLocation}
-                  placeholder="Ex. Despensa (opcional)"
-                />
                 <View style={s.stack}>
                   <Field
                     label="Stock mínimo"
@@ -212,16 +328,7 @@ export function ItemEditor({
                 </View>
               </>
             )}
-            {item && !changing && loadProducts && adjustProduct && (
-              <ProductStockView
-                item={item}
-                disabled={disabled}
-                load={loadProducts}
-                adjust={adjustProduct}
-                onChanged={close}
-              />
-            )}
-            {item && !changing && (
+            {item && editing && (
               <Pressable
                 accessibilityRole="button"
                 disabled={disabled}
@@ -245,18 +352,27 @@ export function ItemEditor({
             }}
           >
             <ErrorText message={error || message} />
-            <Button
-              testID="save-item"
-              label={
-                buy
-                  ? 'Adicionar ao inventário'
-                  : changing
-                    ? 'Aumentar'
-                    : 'Guardar artigo'
-              }
-              disabled={disabled}
-              onPress={() => void submit()}
-            />
+            {viewing ? (
+              <Button
+                label="Editar artigo"
+                icon="pencil-outline"
+                disabled={disabled}
+                onPress={() => setEditing(true)}
+              />
+            ) : (
+              <Button
+                testID="save-item"
+                label={
+                  buy
+                    ? 'Adicionar ao inventário'
+                    : changing
+                      ? 'Aumentar'
+                      : 'Guardar artigo'
+                }
+                disabled={disabled}
+                onPress={() => void submit()}
+              />
+            )}
             {editor.mode === 'adjust' && (
               <Button
                 label="Diminuir"

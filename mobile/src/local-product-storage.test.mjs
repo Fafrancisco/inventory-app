@@ -139,3 +139,42 @@ test('associações antigas permanecem sem stock identificado e tentativas invá
   assert.equal(db.getFirstSync('SELECT COUNT(*) AS n FROM items').n, 1);
   sql.close();
 });
+
+import { initWorkflows, localAction } from './local-workflows.ts';
+test('compra manual é atómica e não duplica o stock', () => {
+  const { db } = setup();
+  initWorkflows(db);
+  initWorkflows(db);
+  localAction(db, { type: 'plan', name: 'Pão', location: 'Despensa' }, 'plan');
+  assert.equal(db.getAllSync('select * from items').length, 0);
+  const buy = { type: 'buy', id: 'plan', quantity: 3 };
+  assert.throws(() => localAction(db, { ...buy, target: 'inexistente' }, 'x'));
+  localAction(db, buy, 'bread');
+  assert.throws(() => localAction(db, buy, 'bread2'));
+  assert.equal(db.getFirstSync('select sum(quantity) q from items').q, 3);
+});
+test('mover embalagens preserva totais e arquivo exige a mesma versão', () => {
+  const { db } = setup();
+  initWorkflows(db);
+  addLocalProduct(db, product('111'), item);
+  addLocalProduct(db, product('222', 'other'), { ...item, id: 'other' });
+  localAction(
+    db,
+    { type: 'relink', id: 'rice', target: 'other', barcode: '111' },
+    '',
+  );
+  assert.equal(
+    db.getFirstSync("select quantity from items where id='other'").quantity,
+    2,
+  );
+  assert.equal(listLocalProducts(db, 'other').length, 2);
+  const purge = { type: 'purge', id: 'other', stamp: 'now' };
+  assert.throws(() => localAction(db, purge, ''));
+  assert.equal(listLocalProducts(db, 'other').length, 2);
+  db.execSync("update items set archived_at='now' where id='other'");
+  localAction(db, { ...purge, type: 'restore' }, '');
+  assert.equal(listLocalProducts(db, 'other').length, 2);
+  db.execSync("update items set archived_at='now' where id='other'");
+  localAction(db, purge, '');
+  assert.equal(listLocalProducts(db, 'other').length, 0);
+});

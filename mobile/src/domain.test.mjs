@@ -1,6 +1,11 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { needsShopping, parseQuantity, quantityAfterChange } from './domain.ts';
+import {
+  photoBarcodes,
+  needsShopping,
+  parseQuantity,
+  quantityAfterChange,
+} from './domain.ts';
 
 test('compras inclui o mínimo e exclui quantidades acima', () => {
   const item = {
@@ -39,4 +44,26 @@ test('pesquisa cruza local e artigo, ignora acentos e respeita a lista de compra
   assert.deepEqual(searchItems(items, 'frigorifico', false), items);
   assert.deepEqual(searchItems(items, '', true), [milk]);
   assert.deepEqual(searchItems(items, 'arroz', false), []);
+});
+
+test('fotografia dá prioridade à marca com mais stock e ignora marcas esgotadas', () => {
+  const products = [
+    { barcode: '01234567', quantity: 0 },
+    { barcode: '12345678', quantity: 1 },
+    { barcode: '23456789', quantity: 3 },
+  ];
+  assert.deepEqual(photoBarcodes(products), ['23456789', '12345678']);
+  products[2].quantity = 0;
+  assert.deepEqual(photoBarcodes(products), ['12345678']);
+});
+
+test('compras preserva uma ordem estável para embalagens sem stock', () => {
+  assert.deepEqual(
+    photoBarcodes([
+      { barcode: '12345678', quantity: 0 },
+      { barcode: '01234567', quantity: 0 },
+    ]),
+    ['01234567', '12345678'],
+  );
+  assert.deepEqual(photoBarcodes([]), []);
 });

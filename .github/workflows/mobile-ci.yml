@@ -38,15 +38,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/bootstrap.sql
-      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208105319_shared_inventory.sql
-      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208110319_item_management.sql
-      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208112224_household_members.sql
-      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261219120000_product_catalog.sql
-      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261219121000_add_scanned_product.sql
-      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261219122000_create_scanned_item.sql
-      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261220120000_product_stock.sql
-      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261220123000_resolve_pending.sql
-      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222190000_restore_scanned_item.sql
+      - name: Apply migrations in timestamp order
+        run: |
+          for migration in supabase/migrations/*.sql; do
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+          done
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/security.sql
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/product_catalog.sql
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/scanned_product.sql
@@ -57,3 +53,5 @@ jobs:
       - run: bash supabase/tests/concurrency.sh
       - run: bash supabase/tests/product_stock_concurrency.sh
       - run: bash supabase/tests/resolve_pending_concurrency.sh
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/household_workflows.sql
+      - run: bash supabase/tests/shopping_concurrency.sh

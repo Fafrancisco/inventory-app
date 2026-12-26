@@ -110,7 +110,7 @@ function Households({ userId }: { userId: string }) {
   const generation = useRef(0);
   const initialSelection = useRef(true);
   const [working, setWorking] = useState(false);
-  const [scanner, setScanner] = useState(false);
+  const [scanner, setScanner] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [homes, setHomes] = useState<House[]>([]);
@@ -168,10 +168,15 @@ function Households({ userId }: { userId: string }) {
       if (current === generation.current) setLoading(false);
     }
   }
+  const startup = React.useEffectEvent(() => refresh(null));
+  const invalidate = React.useEffectEvent(() => {
+    generation.current++;
+  });
   useEffect(() => {
-    void refresh(null);
+    const start = setTimeout(() => void startup(), 0);
     return () => {
-      generation.current++;
+      clearTimeout(start);
+      invalidate();
     };
   }, []);
   async function select(target: House | null) {
@@ -208,6 +213,57 @@ function Households({ userId }: { userId: string }) {
       setWorking(false);
     }
   }
+  useEffect(() => {
+    const api = supabase;
+    if (!home || !api) return;
+    let active = true,
+      seq = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    function schedule() {
+      if (!active) return;
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const ticket = ++seq,
+          version = generation.current;
+        try {
+          const next = await remote.inventory(home!.id);
+          if (active && seq === ticket && version === generation.current)
+            setItems(
+              next.map((i) => ({
+                ...i,
+                quantity: Number(i.quantity),
+                minimum: Number(i.minimum),
+              })),
+            );
+        } catch {
+          if (active)
+            setMessage('Sincronização interrompida. Desliza para atualizar.');
+        }
+      }, 400);
+    }
+    const channel = api
+      .channel('stock-' + home.id)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'inventory_versions',
+          filter: 'household_id=eq.' + home.id,
+        },
+        schedule,
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') schedule();
+      });
+    const interval = setInterval(schedule, 60000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+      clearTimeout(timer);
+      void api.removeChannel(channel);
+    };
+  }, [home]);
   const busy = working || loading;
   const disabled = busy || pending || failed;
   const notice = (
@@ -478,9 +534,10 @@ function Households({ userId }: { userId: string }) {
   return (
     <>
       <Inventory
-        onScan={() => setScanner(true)}
+        onScan={setScanner}
         key={home.id}
         items={items}
+        act={(a) => perform(() => remote.workflow(home.id, a), reload)}
         house={home.name}
         settings={settings}
         disabled={disabled}
@@ -554,10 +611,13 @@ function Households({ userId }: { userId: string }) {
           )
         }
       />
-      {scanner && (
+      {scanner !== null && (
         <Scanner
-          items={items}
-          close={() => setScanner(false)}
+          place={scanner}
+          key={home.id}
+          loadHistory={(signal) => remote.associations(home.id, signal)}
+          items={items.filter((i) => !i.planned && !i.archived_at)}
+          close={() => setScanner(null)}
           find={(barcode) => remote.scannedProduct(home.id, barcode)}
           restore={(product) =>
             perform(
@@ -577,6 +637,7 @@ function Households({ userId }: { userId: string }) {
                   ? remote.command('create_scanned_item', {
                       p_household: home.id,
                       p_article_name: item.name,
+                      p_location: item.location,
                       p_barcode: product.barcode,
                       p_name: product.name,
                       p_brand: product.brand,

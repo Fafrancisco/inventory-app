@@ -1,0 +1,44 @@
+begin;
+insert into auth.users(id) values ('10100000-0000-0000-0000-000000000001'),('10100000-0000-0000-0000-000000000002');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','10100000-0000-0000-0000-000000000001',true);
+do $$
+declare h uuid; a uuid; b uuid; r uuid; cmd jsonb; ticket uuid:=gen_random_uuid(); stamp timestamptz;
+begin
+ h:=public.create_household('Teste',gen_random_uuid());
+ a:=public.create_scanned_item(h,'Arroz','0001234567890','Arroz A','A','1 kg','Despensa',gen_random_uuid());
+ b:=public.create_inventory_item(h,'Agulha',2,1,'un','Despensa',gen_random_uuid());
+ perform public.household_action(h,jsonb_build_object('type','relink','id',a,'target',b,'barcode','0001234567890'),gen_random_uuid());
+ assert (select quantity from public.inventory_items where id=a)=0;
+ assert (select quantity from public.inventory_items where id=b)=3;
+ assert (select item_id from public.household_products where household_id=h)=b;
+ r:=public.household_action(h,'{"type":"plan","name":"Leite","location":"Frigorífico"}',gen_random_uuid());
+ assert (select count(*) from public.inventory_items where household_id=h)=2;
+ cmd:=jsonb_build_object('type','buy','id',r,'quantity',2);
+ perform public.household_action(h,cmd,ticket);
+ perform public.household_action(h,cmd,ticket);
+ begin
+  perform public.household_action(h,cmd,gen_random_uuid());
+  assert false;
+ exception when raise_exception then assert sqlerrm='Compra já tratada'; end;
+ assert (select sum(quantity) from public.inventory_items where household_id=h)=5;
+ assert (select revision from public.inventory_versions where household_id=h)>3;
+ perform public.manage_inventory_item(h,b,null,null,null,null,true,gen_random_uuid());
+ select archived_at into stamp from public.inventory_items where id=b;
+ perform public.household_action(h,jsonb_build_object('type','restore','id',b,'stamp',stamp),gen_random_uuid());
+ assert (select quantity from public.inventory_items where id=b)=3;
+ cmd:=jsonb_build_object('type','purge','id',b,'stamp',stamp);
+ begin perform public.household_action(h,cmd,gen_random_uuid());assert false;
+ exception when raise_exception then assert sqlerrm='Arquivo desatualizado';end;
+ perform public.manage_inventory_item(h,b,null,null,null,null,true,gen_random_uuid());
+ perform public.household_action(h,cmd,gen_random_uuid());
+ assert not exists(select from public.household_products where household_id=h);
+ assert not exists(select from public.inventory_items where id=b);
+ perform public.household_action(h,'{"type":"plan","name":"Ovos","location":"Casa"}',gen_random_uuid());
+ perform set_config('request.jwt.claim.sub','10100000-0000-0000-0000-000000000002',true);
+ assert not exists(select from public.shopping_requests where household_id=h);
+ assert not exists(select from public.inventory_versions where household_id=h);
+ begin perform public.household_action(h,cmd,gen_random_uuid());assert false;
+ exception when raise_exception then assert sqlerrm='Sem acesso';end;
+end $$;
+rollback;

@@ -1,19 +1,24 @@
 import { StyleSheet } from 'react-native';
 
 export const theme = {
+  sky: '#E4F2FF',
+  marine: '#256197',
+  lilac: '#F0E9FF',
+  plum: '#72469D',
+  rose: '#FCE6EA',
   surface: '#ffffff',
-  ink: '#172942',
-  muted: '#526580',
-  primary: '#2359D4',
-  highlight: '#EAF2FF',
-  border: '#DFE7F1',
-  soft: '#F3F7FC',
+  ink: '#17352F',
+  muted: '#526961',
+  primary: '#006B57',
+  highlight: '#DCF4EB',
+  border: '#DEE9E4',
+  soft: '#F3F7F4',
   warning: '#FFF2DC',
   amber: '#935000',
   error: '#B12539',
-  mint: '#DDF6EA',
-  leaf: '#187456',
-  blush: '#FFE4DA',
+  mint: '#ECF6D8',
+  leaf: '#416723',
+  blush: '#FFE7D9',
   coral: '#B14B27',
 } as const;
 const c = theme;
@@ -35,7 +40,7 @@ export const s = StyleSheet.create({
     borderColor: c.border,
     paddingVertical: 14,
   },
-  title: { fontSize: 32, letterSpacing: -1, fontWeight: '800', color: c.ink },
+  title: { fontSize: 30, letterSpacing: -1, fontWeight: '800', color: c.ink },
   heading: {
     fontSize: 21,
     fontWeight: '700',
@@ -45,7 +50,7 @@ export const s = StyleSheet.create({
   name: { fontSize: 17, fontWeight: '700', color: c.ink },
   body: { fontSize: 15, lineHeight: 22, color: c.muted },
   label: { fontSize: 14, fontWeight: '600', color: c.ink },
-  small: { fontSize: 13, lineHeight: 19, color: c.muted },
+  small: { fontSize: 13, lineHeight: 18, color: c.muted },
   link: { fontWeight: '700', color: c.primary, fontSize: 15 },
   button: {
     minHeight: 52,

@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 
 type Glyph =
   ComponentProps<typeof MaterialCommunityIcons>['name'] | 'milk-carton';
-type Tone = 'blue' | 'green' | 'orange' | 'gold' | 'neutral';
+type Tone = 'blue' | 'green' | 'orange' | 'gold' | 'purple' | 'neutral';
 type SymbolSpec = readonly [Glyph, Tone];
 
 // The first recognised word wins: "leite de arroz" and "arroz de leite"
@@ -36,18 +36,14 @@ const groups: readonly [Glyph, Tone, string][] = [
     'laranja laranjas limao limoes lima tangerina tangerinas',
   ],
   ['fruit-pear', 'green', 'pera peras'],
-  ['fruit-grapes', 'green', 'uva uvas'],
+  ['fruit-grapes', 'purple', 'uva uvas'],
   ['fruit-pineapple', 'gold', 'ananas abacaxi'],
   ['fruit-watermelon', 'green', 'melancia'],
   ['fruit-cherries', 'orange', 'cereja cerejas'],
   ['carrot', 'orange', 'cenoura cenouras'],
   ['mushroom', 'gold', 'cogumelo cogumelos'],
   ['corn', 'gold', 'milho'],
-  [
-    'leaf',
-    'green',
-    'alface espinafres couve brocolos salsa coentros legumes salada',
-  ],
+  ['leaf', 'green', 'alface espinafres couve salsa coentros legumes salada'],
   ['peanut', 'gold', 'amendoim amendoins'],
   ['coffee', 'gold', 'cafe cafes descafeinado'],
   ['tea', 'green', 'cha chas infusao'],
@@ -59,6 +55,26 @@ const groups: readonly [Glyph, Tone, string][] = [
   ['cookie', 'gold', 'bolacha bolachas biscoito biscoitos'],
   ['cake', 'orange', 'bolo bolos'],
   ['pizza', 'orange', 'pizza pizzas'],
+  ['cup', 'blue', 'iogurte iogurtes kefir natas'],
+  ['ice-cream', 'purple', 'gelado gelados sorvete'],
+  ['grain', 'gold', 'grao lentilhas feijao feijoes quinoa cuscuz'],
+  ['cube-outline', 'blue', 'acucar'],
+  ['shaker-outline', 'neutral', 'sal pimenta canela especiarias'],
+  ['chili-medium', 'orange', 'pimento pimentos malagueta paprika'],
+  ['sprout', 'green', 'brocolos ervilhas espargos'],
+  [
+    'leaf',
+    'green',
+    'tomate tomates courgette pepino batata batatas cebola cebolas alho alhos',
+  ],
+  ['pot-steam', 'orange', 'sopa sopas caldo caldos'],
+  ['fruit-citrus', 'orange', 'clementina clementinas'],
+  ['food-apple', 'gold', 'banana bananas pessego pessegos'],
+  ['fruit-cherries', 'purple', 'framboesas mirtilos'],
+  ['candy', 'purple', 'chocolate chocolates doces gomas'],
+  ['bottle-soda-classic', 'orange', 'nectar nectares cola'],
+  ['toothbrush', 'blue', 'dentifrico escova'],
+  ['hand-wash', 'blue', 'sabonete sabao champo'],
   ['paper-roll', 'blue', 'papel'],
   ['spray-bottle', 'blue', 'detergente detergentes lixivia limpa'],
 ];
