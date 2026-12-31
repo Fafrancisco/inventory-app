@@ -3,8 +3,6 @@ import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import {
   initializeLocalProducts,
-  initializeLocalShopping,
-  setShopping,
   listLocalProducts,
   addLocalProduct,
   adjustItem,
@@ -142,25 +140,56 @@ test('associações antigas permanecem sem stock identificado e tentativas invá
   sql.close();
 });
 
-
-test('pedido manual local é persistido, removível e concluído com a compra', () => {
-  const { db, sql } = setup();
+import { initWorkflows, localAction } from './local-workflows.ts';
+test('compra manual é atómica e não duplica o stock', () => {
+  const { db } = setup();
+  initWorkflows(db);
+  initWorkflows(db);
+  localAction(db, { type: 'plan', name: 'Pão', location: 'Despensa' }, 'plan');
+  assert.equal(db.getAllSync('select * from items').length, 0);
+  const buy = { type: 'buy', id: 'plan', quantity: 3 };
+  assert.throws(() => localAction(db, { ...buy, target: 'inexistente' }, 'x'));
+  localAction(db, buy, 'bread');
+  assert.throws(() => localAction(db, buy, 'bread2'));
+  assert.equal(db.getFirstSync('select sum(quantity) q from items').q, 3);
+});
+test('mover embalagens preserva totais e arquivo exige a mesma versão', () => {
+  const { db } = setup();
+  initWorkflows(db);
   addLocalProduct(db, product('111'), item);
-  addLocalProduct(db, product('111'), null);
-  initializeLocalShopping(db);
-  initializeLocalShopping(db);
-  const state = () => ({ ...db.getFirstSync('SELECT quantity,manual_shopping FROM items WHERE id=?', 'rice') });
-  assert.deepEqual(state(), { quantity: 2, manual_shopping: 0 });
-  setShopping(db, 'rice', true);
-  setShopping(db, 'rice', true);
-  assert.deepEqual(state(), { quantity: 2, manual_shopping: 1 });
-  setShopping(db, 'rice', false);
-  assert.deepEqual(state(), { quantity: 2, manual_shopping: 0 });
-  setShopping(db, 'rice', true);
-  assert.throws(() => setShopping(db, 'rice', false, 999999999));
-  assert.deepEqual(state(), { quantity: 2, manual_shopping: 1 });
-  setShopping(db, 'rice', false, 3);
-  assert.deepEqual(state(), { quantity: 5, manual_shopping: 0 });
-  assert.equal(listLocalProducts(db, 'rice')[0].count, 2);
-  sql.close();
+  addLocalProduct(db, product('222', 'other'), { ...item, id: 'other' });
+  localAction(
+    db,
+    { type: 'relink', id: 'rice', target: 'other', barcode: '111' },
+    '',
+  );
+  assert.equal(
+    db.getFirstSync("select quantity from items where id='other'").quantity,
+    2,
+  );
+  assert.equal(listLocalProducts(db, 'other').length, 2);
+  const purge = { type: 'purge', id: 'other', stamp: 'now' };
+  assert.throws(() => localAction(db, purge, ''));
+  assert.equal(listLocalProducts(db, 'other').length, 2);
+  db.execSync("update items set archived_at='now' where id='other'");
+  localAction(db, { ...purge, type: 'restore' }, '');
+  assert.equal(listLocalProducts(db, 'other').length, 2);
+  db.execSync("update items set archived_at='now' where id='other'");
+  localAction(db, purge, '');
+  assert.equal(listLocalProducts(db, 'other').length, 0);
+});
+
+test('locais guardados sobrevivem à inicialização sem criar artigos', () => {
+  const { db } = setup();
+  initWorkflows(db);
+  db.runSync("insert into saved_locations values ('arca 2','Arca 2')");
+  initWorkflows(db);
+  assert.equal(
+    db.getFirstSync('select name from saved_locations').name,
+    'Arca 2',
+  );
+  assert.throws(() =>
+    db.runSync("insert into saved_locations values ('arca 2','ARCA 2')"),
+  );
+  assert.equal(db.getFirstSync('select count(*) n from items').n, 0);
 });

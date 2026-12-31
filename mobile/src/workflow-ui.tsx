@@ -1,0 +1,270 @@
+import React, { useState } from 'react';
+import {
+  Alert,
+  Animated,
+  Modal,
+  PanResponder,
+  ScrollView,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import type { Item } from './domain';
+import { normalize, type Act, type Action } from './workflows';
+import { LocationField, suggestLocation } from './location';
+import { Button, Tool, Field, Icon } from './ui';
+import { s, theme as c } from './theme';
+import { ItemIcon } from './item-icon';
+
+export function SwipeArchive({
+  children,
+  archive,
+}: {
+  children: React.ReactNode;
+  archive?: () => void;
+}) {
+  const [x] = useState(() => new Animated.Value(0));
+  if (!archive) return <>{children}</>;
+  const reset = () =>
+    Animated.spring(x, { toValue: 0, useNativeDriver: true }).start();
+  const pan = PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_, g) =>
+      g.dx < -18 && -g.dx > Math.abs(g.dy) * 2,
+    onPanResponderMove: (_, g) => x.setValue(Math.max(-144, Math.min(0, g.dx))),
+    onPanResponderRelease: (_, g) => {
+      reset();
+      if (g.dx < -96) archive();
+    },
+    onPanResponderTerminate: reset,
+  });
+  return (
+    <View style={{ overflow: 'hidden' }} {...pan.panHandlers}>
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          s.row,
+          {
+            position: 'absolute',
+            right: 6,
+            top: 0,
+            bottom: 0,
+            opacity: x.interpolate({
+              inputRange: [-90, -10],
+              outputRange: [1, 0],
+              extrapolate: 'clamp',
+            }),
+          },
+        ]}
+      >
+        <Icon name="archive-outline" color={c.primary} size={22} />
+        <Text style={s.link}>Arquivar</Text>
+      </Animated.View>
+      <Animated.View
+        style={{ backgroundColor: c.surface, transform: [{ translateX: x }] }}
+      >
+        {children}
+      </Animated.View>
+    </View>
+  );
+}
+export type Panel = 'archive' | 'plan' | Item;
+export function WorkPanel({
+  panel,
+  items,
+  archived,
+  act,
+  close,
+  disabled,
+  message,
+}: {
+  panel: Panel;
+  items: Item[];
+  archived: Item[];
+  act: Act;
+  close: () => void;
+  disabled: boolean;
+  message?: string;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [name, setName] = useState('');
+  const [place, setPlace] = useState<string | null>(null);
+  const [qty, setQty] = useState('1');
+  const [selected, select] = useState('');
+  const location = place ?? suggestLocation(items, name);
+  const matches =
+    typeof panel === 'string'
+      ? []
+      : items.filter(
+          (i) => i.unit === 'un' && normalize(i.name) === normalize(panel.name),
+        );
+  const target = matches.length === 1 ? matches[0]?.id : selected;
+  const run = async (action: Action) => {
+    if (saving || disabled) return;
+    setSaving(true);
+    try {
+      if ((await act(action)) && panel !== 'archive') close();
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal animationType="slide" onRequestClose={close}>
+      <SafeAreaView style={s.screen}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ padding: 20, gap: 18 }}
+        >
+          <View style={s.row}>
+            <Text style={[s.heading, s.grow]}>
+              {panel === 'archive'
+                ? 'Artigos arquivados'
+                : panel === 'plan'
+                  ? 'Adicionar às compras'
+                  : panel.name}
+            </Text>
+            <Tool icon="close" label="Fechar" onPress={close} />
+          </View>
+          {!!message && <Text style={s.error}>{message}</Text>}
+          {panel === 'archive' ? (
+            <>
+              {!archived.length && (
+                <Text style={s.body}>Não há artigos arquivados.</Text>
+              )}
+              {archived.map((i) => (
+                <View key={i.id} style={s.note}>
+                  <View style={s.row}>
+                    <ItemIcon name={i.name} barcodes={i.barcodes} />
+                    <View style={s.grow}>
+                      <Text style={s.name}>{i.name}</Text>
+                      <Text style={s.small}>
+                        {i.quantity} {i.unit} · {i.location || 'Sem local'}
+                      </Text>
+                    </View>
+                    <Tool
+                      icon="delete-outline"
+                      label={'Eliminar definitivamente ' + i.name}
+                      disabled={saving || disabled}
+                      onPress={() =>
+                        Alert.alert(
+                          'Eliminar ' + i.name + ' definitivamente?',
+                          'O artigo, as embalagens e os movimentos serão eliminados para todos. Não podes desfazer.',
+                          [
+                            { text: 'Cancelar', style: 'cancel' },
+                            {
+                              text: 'Eliminar definitivamente',
+                              style: 'destructive',
+                              onPress: () =>
+                                void run({
+                                  type: 'purge',
+                                  id: i.id,
+                                  stamp: i.archived_at!,
+                                }),
+                            },
+                          ],
+                        )
+                      }
+                    />
+                  </View>
+                  <Button
+                    secondary
+                    disabled={saving || disabled}
+                    label="Restaurar"
+                    onPress={() =>
+                      void run({
+                        type: 'restore',
+                        id: i.id,
+                        stamp: i.archived_at!,
+                      })
+                    }
+                  />
+                </View>
+              ))}
+            </>
+          ) : panel === 'plan' ? (
+            <>
+              <Field
+                label="O que falta?"
+                placeholder="Ex. Iogurte natural"
+                autoFocus
+                maxLength={150}
+                value={name}
+                onChangeText={setName}
+              />
+              <LocationField
+                items={items}
+                value={location}
+                suggested={place === null}
+                choose={setPlace}
+              />
+              <Text style={s.small}>
+                Só entra no inventário quando registares a compra.
+              </Text>
+              <Button
+                label="Adicionar à lista"
+                disabled={disabled || !name.trim() || !location.trim()}
+                onPress={() =>
+                  void run({
+                    type: 'plan',
+                    name: name.trim(),
+                    location: location.trim(),
+                  })
+                }
+              />
+            </>
+          ) : (
+            <>
+              <Field
+                label="Unidades compradas"
+                keyboardType="number-pad"
+                value={qty}
+                maxLength={9}
+                onChangeText={setQty}
+              />
+              <Text style={s.body}>
+                {matches.length === 0
+                  ? 'Criar no inventário · ' + panel.location
+                  : matches.length === 1
+                    ? 'Somar a ' + matches[0].name + ' · ' + matches[0].location
+                    : 'Escolhe o destino'}
+              </Text>
+              {matches.length > 1 &&
+                matches.map((i) => (
+                  <Button
+                    key={i.id}
+                    secondary={i.id !== target}
+                    label={
+                      i.name + ' · ' + i.location + ' · ' + i.quantity + ' un'
+                    }
+                    onPress={() => select(i.id)}
+                  />
+                ))}
+              <Button
+                label="Registar compra"
+                disabled={
+                  disabled ||
+                  !/^\d+$/.test(qty) ||
+                  Number(qty) < 1 ||
+                  (matches.length > 1 && !target)
+                }
+                onPress={() =>
+                  void run({
+                    type: 'buy',
+                    id: panel.id,
+                    quantity: Number(qty),
+                    target: target || undefined,
+                  })
+                }
+              />
+              <Button
+                secondary
+                label="Retirar da lista"
+                disabled={saving || disabled}
+                onPress={() => void run({ type: 'cancel', id: panel.id })}
+              />
+            </>
+          )}
+        </ScrollView>
+      </SafeAreaView>
+    </Modal>
+  );
+}

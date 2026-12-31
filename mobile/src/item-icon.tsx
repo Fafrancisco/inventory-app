@@ -1,18 +1,29 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useProductPhoto } from './product-photos';
+import { Image, StyleSheet, View } from 'react-native';
 import { itemSymbol } from './item-symbol';
 import { theme as c } from './theme';
 import { Icon } from './ui';
 
 const tones = {
-  blue: [c.highlight, c.primary],
+  blue: [c.sky, c.marine],
+  purple: [c.lilac, c.plum],
   green: [c.mint, c.leaf],
   orange: [c.blush, c.coral],
   gold: [c.warning, c.amber],
   neutral: [c.soft, c.muted],
 } as const;
 
-export function ItemIcon({ name }: { name: string }) {
+export function ItemIcon({
+  name,
+  barcodes = [],
+  autoLoad = false,
+}: {
+  name: string;
+  barcodes?: string[];
+  autoLoad?: boolean;
+}) {
+  const { uri, rejectPhoto } = useProductPhoto(barcodes, autoLoad);
   const [glyph, tone] = itemSymbol(name);
   const [backgroundColor, color] = tones[tone];
   return (
@@ -22,7 +33,15 @@ export function ItemIcon({ name }: { name: string }) {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {glyph === 'milk-carton' ? (
+      {uri ? (
+        <Image
+          key={uri}
+          source={{ uri }}
+          resizeMode="contain"
+          style={styles.photo}
+          onError={rejectPhoto}
+        />
+      ) : glyph === 'milk-carton' ? (
         <View style={styles.carton}>
           <View style={styles.seal} />
           <View style={styles.fold} />
@@ -31,16 +50,23 @@ export function ItemIcon({ name }: { name: string }) {
           </View>
         </View>
       ) : (
-        <Icon name={glyph} color={color} size={25} />
+        <Icon name={glyph} color={color} size={27} />
       )}
     </View>
   );
 }
 const styles = StyleSheet.create({
+  photo: {
+    height: 46,
+    width: 46,
+    backgroundColor: c.surface,
+    borderRadius: 8,
+  },
   tile: {
-    height: 42,
-    width: 42,
-    borderRadius: 14,
+    overflow: 'hidden',
+    height: 46,
+    width: 46,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -50,11 +76,11 @@ const styles = StyleSheet.create({
     height: 3,
     borderTopLeftRadius: 1,
     borderTopRightRadius: 1,
-    backgroundColor: c.primary,
+    backgroundColor: c.marine,
   },
   fold: {
     borderBottomWidth: 5,
-    borderBottomColor: c.primary,
+    borderBottomColor: c.marine,
     borderLeftWidth: 3,
     borderRightWidth: 3,
     borderLeftColor: 'transparent',
@@ -70,6 +96,6 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 2,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: c.primary,
+    backgroundColor: c.marine,
   },
 });

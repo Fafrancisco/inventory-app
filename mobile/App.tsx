@@ -1,20 +1,25 @@
+import { SavedLocations } from './src/location';
 import React, { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Item } from './src/domain';
 import {
-  deleteItem,
+  archiveItem,
+  localLocations,
+  saveLocation,
+  workflow,
+  restoreScan,
   initialize,
   loadItems,
   saveItem,
   initializeScannedProducts,
   addScannedProduct,
   findScannedProduct,
+  localAssociations,
   listProductsWithStock,
   adjustProductStock,
   adjustLocalItem,
-  setLocalShopping,
   type ScannedProduct,
 } from './src/storage';
 import { Scanner } from './src/scanner';
@@ -27,11 +32,13 @@ function Local({ onShared }: { onShared: () => void }) {
   const [items, setItems] = useState<Item[]>([]);
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
-  const [scanner, setScanner] = useState(false);
+  const [locations, setLocations] = useState<string[]>([]);
+  const [scanner, setScanner] = useState<string | null>(null);
   async function run(task: () => void) {
     try {
       task();
       setItems(loadItems());
+      setLocations(localLocations());
       setReady(true);
       setError('');
       return true;
@@ -52,16 +59,23 @@ function Local({ onShared }: { onShared: () => void }) {
     }
   }
   useEffect(() => {
-    void run(() => {
-      initialize();
-      initializeScannedProducts();
-    });
+    const start = setTimeout(
+      () =>
+        void run(() => {
+          initialize();
+          initializeScannedProducts();
+        }),
+      0,
+    );
+    return () => clearTimeout(start);
   }, []);
   return (
-    <>
+    <SavedLocations.Provider value={locations}>
       <Inventory
-        onScan={() => setScanner(true)}
+        addLocation={(name) => run(() => saveLocation(name))}
+        onScan={setScanner}
         local
+        act={(a) => run(() => workflow(a))}
         house="Neste dispositivo"
         items={items}
         disabled={!ready}
@@ -98,10 +112,7 @@ function Local({ onShared }: { onShared: () => void }) {
           run(() => adjustProductStock(item.id, barcode, delta))
         }
         adjust={(item, delta) => run(() => adjustLocalItem(item, delta))}
-        setShopping={(item, selected, purchase = 0) =>
-          run(() => setLocalShopping(item.id, selected, purchase))
-        }
-        remove={(item) => run(() => deleteItem(item.id))}
+        remove={(item) => run(() => archiveItem(item.id))}
         settings={
           <>
             <Text style={s.heading}>Inventário local</Text>
@@ -113,10 +124,13 @@ function Local({ onShared }: { onShared: () => void }) {
           </>
         }
       />
-      {scanner && (
+      {scanner !== null && (
         <Scanner
-          items={items}
-          close={() => setScanner(false)}
+          place={scanner}
+          loadHistory={localAssociations}
+          items={items.filter((i) => !i.archived_at && !i.planned)}
+          restore={(p) => run(() => restoreScan(p))}
+          close={() => setScanner(null)}
           find={async (barcode) => findScannedProduct(barcode)}
           save={async (product: ScannedProduct, item: Item | null) => {
             try {
@@ -129,7 +143,7 @@ function Local({ onShared }: { onShared: () => void }) {
           }}
         />
       )}
-    </>
+    </SavedLocations.Provider>
   );
 }
 export default function App() {
@@ -145,4 +159,3 @@ export default function App() {
     </SafeAreaProvider>
   );
 }
-

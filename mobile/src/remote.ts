@@ -2,6 +2,8 @@ import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import { supabase } from './auth';
 import { isDefinitiveFirstRejection } from './command-result';
+import { planned, type Action } from './workflows';
+import { photoBarcodes, type Item } from './domain';
 import { apiOrigin } from './api-url';
 
 const pendingKey = 'inventory-pending-command-v1';
@@ -13,8 +15,7 @@ type Kind =
   | 'add_scanned_product'
   | 'create_scanned_item'
   | 'adjust_product_stock'
-  | 'restore_scanned_item'
-  | 'set_shopping_item';
+  | 'restore_scanned_item';
 type Command = { kind: Kind; args: Record<string, unknown>; userId: string };
 let busy = false;
 async function fetchWithTimeout(
@@ -44,17 +45,84 @@ export async function households() {
     ) ?? []
   );
 }
-export async function inventory(household: string) {
+export async function workflow(household: string, action: Action) {
+  const { error } = await client().rpc('household_action', {
+    p_household: household,
+    p_action: action,
+    p_request_id: Crypto.randomUUID(),
+  });
+  if (error)
+    throw Error(
+      error.code === '23505'
+        ? 'Este artigo já está na lista.'
+        : 'Não foi possível confirmar a alteração. Atualiza a lista antes de repetir.',
+    );
+}
+export async function savedLocations(household: string) {
+  return (
+    checked(
+      await client()
+        .from('household_locations')
+        .select('name')
+        .eq('household_id', household)
+        .order('name'),
+    ) ?? []
+  ).map((r) => r.name as string);
+}
+export async function addLocation(household: string, name: string) {
+  const { error } = await client()
+    .from('household_locations')
+    .insert({ household_id: household, name });
+  if (error)
+    throw Error(
+      error.code === '23505'
+        ? 'O local já existe.'
+        : 'Não foi possível guardar o local.',
+    );
+}
+export async function inventory(household: string): Promise<Item[]> {
+  const [items, requests] = await Promise.all([
+    inventoryRows(household),
+    client()
+      .from('shopping_requests')
+      .select('id,name,location')
+      .eq('household_id', household),
+  ]);
+  return [...items, ...(checked(requests) ?? []).map(planned)];
+}
+async function inventoryRows(household: string): Promise<Item[]> {
   return (
     checked(
       await client()
         .from('inventory_items')
-        .select('id,name,quantity,minimum,unit,location,manual_shopping')
+        .select(
+          'id,name,quantity,minimum,unit,location,archived_at,household_products(barcode,quantity)',
+        )
         .eq('household_id', household)
-        .is('archived_at', null)
         .order('name'),
     ) ?? []
-  );
+  ).map(({ household_products, ...item }) => ({
+    ...item,
+    barcodes: photoBarcodes(household_products ?? []),
+  }));
+}
+export async function associations(household: string, signal: AbortSignal) {
+  const rows: import('./article-match').Association[] = [];
+  const pageSize = 250;
+  for (;;) {
+    const page =
+      checked(
+        await client()
+          .from('household_products')
+          .select('name,brand,itemId:item_id')
+          .eq('household_id', household)
+          .order('barcode')
+          .range(rows.length, rows.length + pageSize - 1)
+          .abortSignal(signal),
+      ) ?? [];
+    rows.push(...page);
+    if (page.length < pageSize) return rows;
+  }
 }
 export async function scannedProduct(household: string, barcode: string) {
   const row = checked(
@@ -260,4 +328,3 @@ export async function resolvePending(): Promise<'applied' | 'cancelled'> {
     busy = false;
   }
 }
-

@@ -1,3 +1,9 @@
+import { WorkPanel, SwipeArchive, type Panel } from './workflow-ui';
+import { sortShopping, aisle, type Act, normalize } from './workflows';
+import * as Updates from 'expo-updates';
+import { LocationChoices, locationIcon, SavedLocations } from './location';
+import { locationKey, places } from './places';
+import { HouseLocations } from './house-locations';
 import { ItemIcon } from './item-icon';
 import React, { useState, useMemo } from 'react';
 import {
@@ -12,7 +18,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Item, needsRestocking, needsShopping, searchItems } from './domain';
+import { Item, needsShopping, searchItems } from './domain';
 import { ItemEditor, Editor, Operations, decimal } from './item-editor';
 import { Button, Icon, Pantry, Tool } from './ui';
 import { s, theme as c } from './theme';
@@ -24,8 +30,10 @@ const tabs = [
 ] as const;
 type Props = Operations & {
   items: Item[];
+  act: Act;
   house: string;
   settings: React.ReactNode;
+  addLocation: (name: string) => Promise<boolean>;
   notice?: React.ReactNode;
   disabled: boolean;
   loading?: boolean;
@@ -33,12 +41,14 @@ type Props = Operations & {
   refresh?: () => void;
   local?: boolean;
   failed?: boolean;
-  onScan?: () => void;
+  onScan?: (place: string) => void;
 };
 export function Inventory({
-  items,
+  items: all,
+  act,
   house,
   settings,
+  addLocation,
   notice,
   disabled,
   loading = false,
@@ -49,47 +59,113 @@ export function Inventory({
   onScan,
   ...actions
 }: Props) {
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [last, setLast] = useState('');
+  const archived = all.filter((i) => i.archived_at);
+  const undo = archived.find((i) => i.id === last);
+  const items = useMemo(
+    () => all.filter((i) => !i.archived_at && !i.planned),
+    [all],
+  );
+  async function archive(item: Item) {
+    if (await actions.remove(item)) {
+      setLast(item.id);
+      return true;
+    }
+    return false;
+  }
   const [tab, setTab] = useState(0);
   const [query, setQuery] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
   const { width, fontScale } = useWindowDimensions();
   const shopping = tab === 1,
     home = tab === 2;
-  const low = items.filter(needsShopping).length;
-  const visible = useMemo(
-    () => searchItems(items, query, shopping),
-    [query, shopping, items],
+  const [place, setPlace] = useState<string | null>(null);
+  const shoppingRows = useMemo(() => {
+    const manual = all.filter((i) => i.planned);
+    return sortShopping([
+      ...manual,
+      ...items.filter(
+        (i) =>
+          needsShopping(i) &&
+          !manual.some(
+            (m) => i.unit === 'un' && normalize(m.name) === normalize(i.name),
+          ),
+      ),
+    ]);
+  }, [items, all]);
+  const list = shopping ? shoppingRows : items;
+  const saved = React.useContext(SavedLocations);
+  const locations = useMemo(
+    () => places(list, false, shopping ? [] : saved),
+    [list, shopping, saved],
   );
-  const searching = !!query.trim();
-  const add = () => setEditor({ mode: 'new' });
+  const activePlace =
+    locations.find(
+      (v) => place !== null && locationKey(v) === locationKey(place),
+    ) ?? null;
+  const low = shoppingRows.length;
+  const visible = useMemo(
+    () =>
+      searchItems(list, query, shopping).filter(
+        (i) =>
+          activePlace === null ||
+          locationKey(i.location) === locationKey(activePlace),
+      ),
+    [query, shopping, list, activePlace],
+  );
+  const searching = !!query.trim() || activePlace !== null;
+  const add = () => setEditor({ mode: 'new', place: activePlace });
   const switchTo = (index: number) => {
     Keyboard.dismiss();
     setQuery('');
+    setPlace(null);
     setTab(index);
   };
+  const emptyLocation =
+    !shopping && !!activePlace && !query.trim() && !visible.length;
+  const pending = visible.filter(needsShopping).length;
   const header = (
     <View style={s.stack}>
-      <View style={s.row}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={'Abrir Casa · ' + house}
+        onPress={() => switchTo(2)}
+        style={[s.row, { gap: 6, alignSelf: 'flex-start', maxWidth: '100%' }]}
+        hitSlop={6}
+      >
         <Icon
           name={local ? 'cellphone' : 'home-outline'}
           color={c.primary}
           size={18}
         />
-        <Text numberOfLines={1} style={[s.link, s.grow]}>
+        <Text numberOfLines={1} style={[s.link, { flexShrink: 1 }]}>
           {house}
         </Text>
-      </View>
+        {!home && <Icon name="chevron-right" size={18} color={c.primary} />}
+      </Pressable>
       <View style={s.row}>
         <Text accessibilityRole="header" style={[s.title, s.grow]}>
           {tabs[tab][0]}
         </Text>
-        {!tab && onScan && (
+        {shopping && (
           <Tool
-            icon="barcode-scan"
-            label="Ler código de barras"
+            icon="plus"
+            solid
+            label="Adicionar às compras"
             disabled={disabled}
-            onPress={onScan}
+            onPress={() => setPanel('plan')}
           />
+        )}
+        {!tab && onScan && (
+          <View style={[s.tint, { borderRadius: 16 }]}>
+            <Tool
+              icon="barcode-scan"
+              label="Ler código de barras"
+              disabled={disabled}
+              onPress={() => onScan(activePlace ?? '')}
+            />
+          </View>
         )}
         {!tab && items.length > 0 && (
           <Tool
@@ -102,84 +178,102 @@ export function Inventory({
           />
         )}
       </View>
-      {shopping && (
-        <Text style={s.body}>
-          Regista o que compraste para atualizar o inventário.
-        </Text>
-      )}
     </View>
   );
-  function renderItem({ item }: { item: Item }) {
-    const lowStock = needsRestocking(item);
-    const inShopping = needsShopping(item);
+  function renderItem({ item, index }: { item: Item; index: number }) {
+    const lowStock = needsShopping(item);
     const count = decimal(item.quantity);
     const narrow =
-      width < 360 ||
+      width < 350 ||
       fontScale > 1.45 ||
       count.length > 5 ||
       item.unit.length > 6;
-    const edit = () => setEditor({ mode: 'edit', item });
-    const change = () => setEditor({ mode: shopping ? 'buy' : 'adjust', item });
+    const edit = () =>
+      item.planned ? setPanel(item) : setEditor({ mode: 'edit', item });
+    const change = () =>
+      item.planned
+        ? setPanel(item)
+        : setEditor({ mode: shopping ? 'buy' : 'adjust', item });
     return (
-      <View
-        style={[
-          s.line,
-          s.row,
-          narrow && { flexDirection: 'column', alignItems: 'stretch' },
-        ]}
+      <SwipeArchive
+        archive={shopping || disabled ? undefined : () => void archive(item)}
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            'Editar ' +
-            item.name +
-            ', ' +
-            count +
-            ' ' +
-            item.unit +
-            ', mínimo ' +
-            decimal(item.minimum) +
-            ' ' +
-            item.unit +
-            ', ' +
-            item.location
-          }
-          disabled={disabled}
-          onPress={edit}
-          style={({ pressed }) => [
+        {shopping && (!index || aisle(visible[index - 1]) !== aisle(item)) && (
+          <Text style={[s.link, { paddingTop: 18 }]}>{aisle(item)}</Text>
+        )}
+        <View
+          style={[
+            s.line,
             s.row,
-            !narrow && s.grow,
-            pressed && s.faded,
+            narrow && { flexDirection: 'column', alignItems: 'stretch' },
           ]}
         >
-          <ItemIcon name={item.name} />
-          <View style={[s.grow, s.stack]}>
-            <Text style={s.name}>{item.name}</Text>
-            <Text style={s.small}>
-              {item.location ? item.location + ' · ' : ''}
-              {shopping ? count + ' ' + item.unit + ' · ' : ''}Mín.{' '}
-              {decimal(item.minimum)} {item.unit}
-            </Text>
-            {shopping && item.manual_shopping && (
-              <Text style={s.small}>Adicionado manualmente</Text>
-            )}
-            {lowStock && !shopping && (
-              <Text style={v.flag}>
-                {item.quantity === 0 ? 'Esgotado' : 'A repor'}
-              </Text>
-            )}
-          </View>
-        </Pressable>
-        {shopping ? (
-          <Button
-            label="Comprei"
-            icon="check"
-            secondary
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              'Ver detalhes de ' +
+              item.name +
+              ', ' +
+              count +
+              ' ' +
+              item.unit +
+              ', mínimo ' +
+              decimal(item.minimum) +
+              ' ' +
+              item.unit +
+              ', ' +
+              item.location
+            }
             disabled={disabled}
-            onPress={change}
-          />
-        ) : (
-          <View style={[v.itemActions, width >= 520 && !narrow && s.row]}>
+            onPress={edit}
+            style={({ pressed }) => [
+              s.row,
+              !narrow && s.grow,
+              pressed && s.faded,
+            ]}
+          >
+            <ItemIcon autoLoad name={item.name} barcodes={item.barcodes} />
+            <View style={[s.grow, { gap: 4 }]}>
+              <Text style={s.name}>{item.name}</Text>
+              <View style={[s.row, { gap: 4 }]}>
+                <Icon
+                  name={locationIcon(item.location)}
+                  size={15}
+                  color={c.muted}
+                />
+                <Text style={[s.small, s.grow]}>
+                  {item.location || 'Sem local'}
+                </Text>
+              </View>
+              {shopping && !item.planned && (
+                <Text style={s.small}>
+                  Em casa · {count} {item.unit} · Mín. {decimal(item.minimum)}
+                </Text>
+              )}
+              {lowStock && !shopping && (
+                <Text
+                  style={[
+                    v.flag,
+                    item.quantity === 0 && {
+                      color: c.error,
+                      backgroundColor: c.rose,
+                    },
+                  ]}
+                >
+                  {item.quantity === 0 ? 'Esgotado' : 'A repor'}
+                </Text>
+              )}
+            </View>
+          </Pressable>
+          {shopping ? (
+            <Button
+              label="Comprei"
+              icon="check"
+              secondary
+              disabled={disabled}
+              onPress={change}
+            />
+          ) : (
             <View style={[s.row, v.counter]}>
               <Tool
                 label={'Diminuir ' + item.name}
@@ -212,23 +306,9 @@ export function Inventory({
                 onPress={() => void actions.adjust(item, 1)}
               />
             </View>
-            <Tool
-              testID={'shopping-' + item.id}
-              icon={inShopping ? 'basket-check-outline' : 'basket-plus-outline'}
-              label={
-                item.manual_shopping
-                  ? 'Retirar pedido manual de compras: ' + item.name
-                  : lowStock
-                    ? item.name + ' já está nas compras por stock mínimo'
-                    : 'Adicionar ' + item.name + ' à lista de compras'
-              }
-              solid={inShopping}
-              disabled={disabled || (lowStock && !item.manual_shopping)}
-              onPress={() => void actions.setShopping(item, !item.manual_shopping)}
-            />
-          </View>
-        )}
-      </View>
+          )}
+        </View>
+      </SwipeArchive>
     );
   }
   return (
@@ -237,7 +317,7 @@ export function Inventory({
         <View style={v.top}>
           {header}
           {notice}
-          {!home && items.length > 0 && (
+          {!home && (list.length > 0 || searching) && (
             <View style={[s.row, v.search]}>
               <Icon name="magnify" color={c.muted} size={22} />
               <TextInput
@@ -259,6 +339,26 @@ export function Inventory({
               )}
             </View>
           )}
+          {!home &&
+            (locations.length > 1 || (!shopping && saved.length > 0)) && (
+              <View style={s.row}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: activePlace === null }}
+                  onPress={() => setPlace(null)}
+                  style={s.touch}
+                >
+                  <Text style={activePlace === null ? s.link : s.label}>
+                    Todos
+                  </Text>
+                </Pressable>
+                <LocationChoices
+                  options={locations}
+                  value={activePlace}
+                  choose={setPlace}
+                />
+              </View>
+            )}
         </View>
         <FlatList
           key={tab}
@@ -271,30 +371,47 @@ export function Inventory({
           contentContainerStyle={v.list}
           ListHeaderComponent={
             home ? (
-              <View style={{ gap: 16 }}>{settings}</View>
+              <View style={{ gap: 16 }}>
+                <Button
+                  label={'Artigos arquivados · ' + archived.length}
+                  icon="archive-outline"
+                  secondary
+                  onPress={() => setPanel('archive')}
+                />
+                <HouseLocations
+                  disabled={disabled}
+                  items={items}
+                  save={addLocation}
+                  open={(n) => {
+                    switchTo(0);
+                    setPlace(n);
+                  }}
+                />
+                {settings}
+                <Text selectable style={s.small}>
+                  Versão {Updates.runtimeVersion ?? 'local'} ·{' '}
+                  {Updates.isEmbeddedLaunch
+                    ? 'APK'
+                    : 'Atualização ' +
+                      (Updates.updateId?.slice(0, 8) ?? 'local')}
+                </Text>
+              </View>
             ) : visible.length ? (
               <View style={[s.row, v.caption]}>
-                <Text style={[s.small, s.grow]}>
+                <Text style={[s.label, s.grow]}>
                   {visible.length} {visible.length === 1 ? 'artigo' : 'artigos'}
                 </Text>
-                {!shopping && low > 0 && (
+                {!shopping && pending > 0 && (
                   <Pressable
                     accessibilityRole="button"
                     style={[s.row, s.touch]}
-                    onPress={() => switchTo(1)}
+                    onPress={() => setTab(1)}
                   >
-                    <Text style={s.link}>{low} nas compras</Text>
+                    <Text style={s.link}>{pending} a repor</Text>
                     <Icon name="arrow-right" size={18} color={c.primary} />
                   </Pressable>
                 )}
               </View>
-            ) : undefined
-          }
-          ListFooterComponent={
-            !home && !shopping && visible.length ? (
-              <Text style={[s.small, s.center, { marginVertical: 16 }]}>
-                Toca no nome para editar ou na quantidade para ajustar.
-              </Text>
             ) : undefined
           }
           ListEmptyComponent={
@@ -306,30 +423,47 @@ export function Inventory({
                   <Pantry />
                 ) : (
                   <Icon
-                    name={searching ? 'magnify' : 'basket-check-outline'}
+                    name={
+                      emptyLocation
+                        ? locationIcon(activePlace ?? '')
+                        : searching
+                          ? 'magnify'
+                          : 'basket-check-outline'
+                    }
                     size={56}
                     color={c.leaf}
                   />
                 )}
                 <Text style={[s.heading, s.center]}>
                   {searching
-                    ? 'Sem resultados'
+                    ? emptyLocation
+                      ? 'Local vazio'
+                      : 'Sem resultados'
                     : shopping
                       ? 'Tudo em dia'
                       : 'O que tens em casa?'}
                 </Text>
                 <Text style={[s.body, s.center]}>
                   {searching
-                    ? 'Experimenta outro nome ou local.'
+                    ? emptyLocation
+                      ? 'Ainda não há artigos em ' + activePlace + '.'
+                      : 'Experimenta outro nome ou local.'
                     : shopping
-                      ? 'Adiciona artigos no inventário. Os que atingem o mínimo aparecem aqui automaticamente.'
+                      ? 'Quando um artigo atingir o mínimo, aparece aqui.'
                       : 'Adiciona um artigo e escolhe quando deve entrar na lista de compras.'}
                 </Text>
-                {searching ? (
+                {emptyLocation ? (
+                  <Button
+                    label="Adicionar artigo"
+                    icon="plus"
+                    onPress={add}
+                    disabled={disabled}
+                  />
+                ) : searching ? (
                   <Button
                     secondary
-                    label="Limpar pesquisa"
-                    onPress={() => setQuery('')}
+                    label="Limpar filtros"
+                    onPress={() => switchTo(tab)}
                   />
                 ) : shopping ? (
                   <Button
@@ -351,6 +485,39 @@ export function Inventory({
           }
         />
       </View>
+      {undo && (
+        <View style={[s.row, s.note]}>
+          <Text style={[s.body, s.grow]} numberOfLines={1}>
+            {undo.name} arquivado
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            disabled={disabled}
+            style={s.touch}
+            onPress={() =>
+              void act({
+                type: 'restore',
+                id: undo.id,
+                stamp: undo.archived_at!,
+              })
+            }
+          >
+            <Text style={s.link}>Desfazer</Text>
+          </Pressable>
+          <Tool icon="close" label="Dispensar" onPress={() => setLast('')} />
+        </View>
+      )}
+      {panel && (
+        <WorkPanel
+          panel={panel}
+          items={items}
+          archived={archived}
+          act={act}
+          disabled={disabled}
+          message={message}
+          close={() => setPanel(null)}
+        />
+      )}
       <View style={v.nav}>
         {tabs.map(([label, icon], i) => (
           <Pressable
@@ -362,7 +529,9 @@ export function Inventory({
           >
             <View style={[v.pill, i === tab && s.tint]}>
               <Icon
-                name={icon}
+                name={
+                  i === tab ? (['archive', 'basket', 'home'] as const)[i] : icon
+                }
                 color={i === tab ? c.primary : c.muted}
                 size={23}
               />
@@ -382,6 +551,9 @@ export function Inventory({
       {editor && (
         <ItemEditor
           {...actions}
+          remove={archive}
+          act={act}
+          items={items}
           editor={editor}
           local={local}
           disabled={disabled}
@@ -397,10 +569,9 @@ const v = StyleSheet.create({
   top: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8, gap: 12 },
   list: { flexGrow: 1, paddingHorizontal: 20, paddingBottom: 24 },
   caption: { minHeight: 44, borderBottomWidth: 1, borderColor: c.border },
-  itemActions: { alignItems: 'flex-end', gap: 4 },
   counter: {
     backgroundColor: c.soft,
-    borderRadius: 16,
+    borderRadius: 24,
     gap: 0,
     alignSelf: 'center',
   },
@@ -445,6 +616,15 @@ const v = StyleSheet.create({
     flexDirection: 'row',
     gap: 4,
   },
-  badge: { color: c.amber, fontSize: 13, fontWeight: '700' },
+  badge: {
+    color: c.surface,
+    backgroundColor: c.primary,
+    minWidth: 20,
+    textAlign: 'center',
+    borderRadius: 10,
+    paddingHorizontal: 4,
+    lineHeight: 20,
+    fontSize: 12,
+    fontWeight: '700',
+  },
 });
-

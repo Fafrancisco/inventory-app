@@ -1,3 +1,5 @@
+export const DEFAULT_MINIMUM = 0;
+
 export type Item = {
   id: string;
   name: string;
@@ -5,11 +7,23 @@ export type Item = {
   minimum: number;
   unit: string;
   location: string;
-  manual_shopping?: boolean;
+  archived_at?: string | null;
+  planned?: boolean;
+  barcodes?: string[];
 };
-export const needsRestocking = (item: Item) => item.quantity <= item.minimum;
-export const needsShopping = (item: Item) =>
-  !!item.manual_shopping || needsRestocking(item);
+export function photoBarcodes(
+  products: { barcode: string; quantity: number }[],
+) {
+  const available = products.filter((p) => Number(p.quantity) > 0);
+  return (available.length ? available : [...products])
+    .sort(
+      (a, b) =>
+        Number(b.quantity) - Number(a.quantity) ||
+        a.barcode.localeCompare(b.barcode),
+    )
+    .map((p) => p.barcode);
+}
+export const needsShopping = (item: Item) => item.quantity <= item.minimum;
 export function quantityAfterChange(quantity: number, delta: number): number {
   return Math.max(0, Math.round((quantity + delta) * 1000) / 1000);
 }
@@ -32,4 +46,3 @@ export function searchItems(items: Item[], query: string, shopping: boolean) {
     return terms.every((term) => text.includes(term));
   });
 }
-
