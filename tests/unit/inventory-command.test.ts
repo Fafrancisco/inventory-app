@@ -133,3 +133,28 @@ describe('inventory command API', () => {
     expect(await r.json()).toEqual({ result: 'cancelled' });
   });
 });
+
+
+it('valida e encaminha pedidos manuais de compras', async () => {
+  process.env = { ...env, SUPABASE_URL: 'https://example.supabase.co', SUPABASE_ANON_KEY: 'public' };
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response('{}', { status: 200 }))
+    .mockResolvedValueOnce(new Response('"done"', { status: 200 }));
+  vi.stubGlobal('fetch', fetchMock);
+  const args = {
+    p_household: '00000000-0000-0000-0000-000000000001',
+    p_item: '00000000-0000-0000-0000-000000000002',
+    p_selected: true,
+    p_delta: 0,
+    p_request_id: '00000000-0000-0000-0000-000000000003',
+  };
+  const send = (a: object) => POST(new Request('https://app.example/api/inventory-command', {
+    method: 'POST', headers: { Authorization: 'Bearer token' },
+    body: JSON.stringify({ kind: 'set_shopping_item', args: a }),
+  }));
+  expect((await send({ ...args, p_selected: 'true' })).status).toBe(400);
+  expect((await send({ ...args, p_delta: 1 })).status).toBe(400);
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect((await send(args)).status).toBe(200);
+  expect(String(fetchMock.mock.calls[1][0])).toContain('/rest/v1/rpc/set_shopping_item');
+});

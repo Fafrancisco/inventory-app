@@ -13,7 +13,8 @@ type Kind =
   | 'add_scanned_product'
   | 'create_scanned_item'
   | 'adjust_product_stock'
-  | 'restore_scanned_item';
+  | 'restore_scanned_item'
+  | 'set_shopping_item';
 type Command = { kind: Kind; args: Record<string, unknown>; userId: string };
 let busy = false;
 async function fetchWithTimeout(
@@ -48,7 +49,7 @@ export async function inventory(household: string) {
     checked(
       await client()
         .from('inventory_items')
-        .select('id,name,quantity,minimum,unit,location')
+        .select('id,name,quantity,minimum,unit,location,manual_shopping')
         .eq('household_id', household)
         .is('archived_at', null)
         .order('name'),
@@ -259,3 +260,4 @@ export async function resolvePending(): Promise<'applied' | 'cancelled'> {
     busy = false;
   }
 }
+

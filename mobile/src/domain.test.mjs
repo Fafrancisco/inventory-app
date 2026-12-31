@@ -40,3 +40,14 @@ test('pesquisa cruza local e artigo, ignora acentos e respeita a lista de compra
   assert.deepEqual(searchItems(items, '', true), [milk]);
   assert.deepEqual(searchItems(items, 'arroz', false), []);
 });
+
+
+test('pedido manual inclui artigos acima do mínimo sem alterar stock e sem duplicar', () => {
+  const item = { id: 'm', name: 'Arroz', quantity: 5, minimum: 1, unit: 'un', location: 'Despensa' };
+  const manual = { ...item, manual_shopping: true };
+  assert.equal(needsShopping(item), false);
+  assert.equal(needsShopping(manual), true);
+  assert.deepEqual(searchItems([manual], '', true), [manual]);
+  assert.equal(needsShopping({ ...manual, manual_shopping: false }), false);
+  assert.equal(needsShopping({ ...manual, manual_shopping: false, quantity: 1 }), true);
+});

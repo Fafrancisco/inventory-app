@@ -8,9 +8,11 @@ const commands = new Set([
   'adjust_product_stock',
   'resolve_pending_command',
   'restore_scanned_item',
+  'set_shopping_item',
 ]);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fields: Record<string, string[]> = {
+  set_shopping_item: ['p_household', 'p_item', 'p_selected', 'p_delta', 'p_request_id'],
   restore_scanned_item: ['p_household', 'p_item', 'p_barcode', 'p_request_id'],
   resolve_pending_command: ['p_request_id', 'p_household', 'p_kind'],
   create_household: ['p_name', 'p_request_id'],
@@ -106,6 +108,10 @@ export async function POST(request: Request) {
     allowed = fields[kind];
   if (
     Object.keys(input).length !== allowed.length ||
+    (kind === 'set_shopping_item' &&
+      (typeof input.p_selected !== 'boolean' || typeof input.p_delta !== 'number' ||
+        !Number.isFinite(input.p_delta) || input.p_delta < 0 ||
+        (input.p_selected && input.p_delta !== 0))) ||
     !allowed.every((k) => Object.hasOwn(input, k)) ||
     ![
       'p_request_id',
@@ -120,6 +126,7 @@ export async function POST(request: Request) {
         'add_scanned_product',
         'adjust_product_stock',
         'restore_scanned_item',
+        'set_shopping_item',
       ].includes(kind)
         ? ['p_item']
         : []),
@@ -159,3 +166,4 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Serviço indisponível' }, { status: 503 });
   }
 }
+

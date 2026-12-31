@@ -5,8 +5,11 @@ export type Item = {
   minimum: number;
   unit: string;
   location: string;
+  manual_shopping?: boolean;
 };
-export const needsShopping = (item: Item) => item.quantity <= item.minimum;
+export const needsRestocking = (item: Item) => item.quantity <= item.minimum;
+export const needsShopping = (item: Item) =>
+  !!item.manual_shopping || needsRestocking(item);
 export function quantityAfterChange(quantity: number, delta: number): number {
   return Math.max(0, Math.round((quantity + delta) * 1000) / 1000);
 }
@@ -29,3 +32,4 @@ export function searchItems(items: Item[], query: string, shopping: boolean) {
     return terms.every((term) => text.includes(term));
   });
 }
+

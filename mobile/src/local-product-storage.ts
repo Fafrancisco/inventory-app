@@ -27,6 +27,32 @@ export function initializeLocalProducts(db: LocalDatabase) {
       'ALTER TABLE scanned_products ADD COLUMN known_quantity INTEGER NOT NULL DEFAULT 0 CHECK(known_quantity >= 0)',
     );
 }
+export function initializeLocalShopping(db: LocalDatabase) {
+  const columns = db.getAllSync<{ name: string }>('PRAGMA table_info(items)');
+  if (!columns.some(column => column.name === 'manual_shopping'))
+    db.execSync('ALTER TABLE items ADD COLUMN manual_shopping INTEGER NOT NULL DEFAULT 0 CHECK(manual_shopping IN (0,1))');
+}
+
+export function setShopping(
+  db: LocalDatabase, itemId: string, selected: boolean, purchase = 0,
+) {
+  if (!Number.isFinite(purchase) || purchase < 0 || (selected && purchase !== 0))
+    throw new Error('Quantidade inválida.');
+  db.withTransactionSync(() => {
+    const item = db.getFirstSync<Item>(
+      'SELECT id,name,quantity,minimum,unit,location FROM items WHERE id=?', itemId,
+    );
+    if (!item) throw new Error('Artigo não encontrado.');
+    const quantity = Math.round((item.quantity + purchase) * 1000) / 1000;
+    if (quantity > 999999999) throw new Error('A quantidade excede o limite.');
+    if (purchase > 0) assertItemStock(db, { ...item, quantity });
+    db.runSync(
+      'UPDATE items SET manual_shopping=?, quantity=? WHERE id=?',
+      selected ? 1 : 0, quantity, itemId,
+    );
+  });
+}
+
 export function listLocalProducts(
   db: LocalDatabase,
   itemId: string,
@@ -164,3 +190,4 @@ export function addLocalProduct(
     );
   });
 }
+

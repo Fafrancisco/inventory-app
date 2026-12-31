@@ -20,6 +20,7 @@ import { s, theme as c } from './theme';
 export type Operations = {
   save: (item: Item) => Promise<boolean>;
   adjust: (item: Item, delta: number) => Promise<boolean>;
+  setShopping: (item: Item, selected: boolean, purchase?: number) => Promise<boolean>;
   remove: (item: Item) => Promise<boolean>;
   loadProducts?: (item: Item) => Promise<ProductStock[]>;
   adjustProduct?: (
@@ -39,6 +40,7 @@ export function ItemEditor({
   message,
   save,
   adjust,
+  setShopping,
   remove,
   loadProducts,
   adjustProduct,
@@ -78,7 +80,10 @@ export function ItemEditor({
         );
       if (direction > 0 && item.quantity + q > 999999999.999)
         return setError('A quantidade excede o limite.');
-      if (await adjust(item, direction * q)) close();
+      const success = buy
+        ? await setShopping(item, false, q)
+        : await adjust(item, direction * q);
+      if (success) close();
       return;
     }
     if (!name.trim() || !unit.trim())
@@ -155,8 +160,9 @@ export function ItemEditor({
                 />
                 {buy && (
                   <Text style={s.body}>
-                    O artigo sai das compras quando o stock ultrapassar o
-                    mínimo.
+                    {item.manual_shopping
+                      ? 'O pedido manual fica concluído. Se o stock continuar no mínimo ou abaixo, o artigo permanece nas compras.'
+                      : 'O artigo sai das compras quando o stock ultrapassar o mínimo.'}
                   </Text>
                 )}
               </>
@@ -271,3 +277,4 @@ export function ItemEditor({
     </Modal>
   );
 }
+

@@ -14,6 +14,7 @@ import {
   listProductsWithStock,
   adjustProductStock,
   adjustLocalItem,
+  setLocalShopping,
   type ScannedProduct,
 } from './src/storage';
 import { Scanner } from './src/scanner';
@@ -97,6 +98,9 @@ function Local({ onShared }: { onShared: () => void }) {
           run(() => adjustProductStock(item.id, barcode, delta))
         }
         adjust={(item, delta) => run(() => adjustLocalItem(item, delta))}
+        setShopping={(item, selected, purchase = 0) =>
+          run(() => setLocalShopping(item.id, selected, purchase))
+        }
         remove={(item) => run(() => deleteItem(item.id))}
         settings={
           <>
@@ -141,3 +145,4 @@ export default function App() {
     </SafeAreaProvider>
   );
 }
+
