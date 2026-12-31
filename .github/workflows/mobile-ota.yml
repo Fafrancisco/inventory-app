@@ -57,6 +57,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           latest="$(git ls-remote origin refs/heads/main | cut -f1)"
           test "$latest" = "$GITHUB_SHA" || { echo "::error::main advanced; run a new deployment from current main."; exit 1; }
+      # Publishes shopping-list photo inheritance and other validated changes from main.
       - name: Publish Android OTA
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
