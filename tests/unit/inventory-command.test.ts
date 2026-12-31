@@ -158,3 +158,22 @@ it('valida e encaminha pedidos manuais de compras', async () => {
   expect((await send(args)).status).toBe(200);
   expect(String(fetchMock.mock.calls[1][0])).toContain('/rest/v1/rpc/set_shopping_item');
 });
+
+it('aceita a localização opcional da criação por scanner nas versões sincronizadas', async () => {
+  process.env = { ...env, SUPABASE_URL: 'https://example.supabase.co', SUPABASE_ANON_KEY: 'public' };
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response('{}', { status: 200 }))
+    .mockResolvedValueOnce(new Response('"done"', { status: 200 }));
+  vi.stubGlobal('fetch', fetchMock);
+  const args = {
+    p_household: '00000000-0000-0000-0000-000000000001',
+    p_request_id: '00000000-0000-0000-0000-000000000003',
+    p_article_name: 'Leite', p_barcode: '0123456789012', p_name: 'Leite', p_brand: 'Marca', p_package_label: '1 l', p_location: 'Frigorífico',
+  };
+  const result = await POST(new Request('https://app.example/api/inventory-command', {
+    method: 'POST', headers: { Authorization: 'Bearer token' },
+    body: JSON.stringify({ kind: 'create_scanned_item', args }),
+  }));
+  expect(result.status).toBe(200);
+  expect(JSON.parse(String(fetchMock.mock.calls[1][1].body))).toEqual(args);
+});

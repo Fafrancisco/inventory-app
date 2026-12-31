@@ -105,7 +105,10 @@ export async function POST(request: Request) {
   )
     return Response.json({ error: 'Pedido inválido' }, { status: 400 });
   const input = args as Record<string, unknown>,
-    allowed = fields[kind];
+    allowed =
+      kind === 'create_scanned_item' && Object.hasOwn(input, 'p_location')
+        ? [...fields[kind], 'p_location']
+        : fields[kind];
   if (
     Object.keys(input).length !== allowed.length ||
     (kind === 'set_shopping_item' &&

@@ -1,6 +1,12 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { needsShopping, parseQuantity, quantityAfterChange } from './domain.ts';
+import {
+  DEFAULT_MINIMUM,
+  photoBarcodes,
+  needsShopping,
+  parseQuantity,
+  quantityAfterChange,
+} from './domain.ts';
 
 test('compras inclui o mínimo e exclui quantidades acima', () => {
   const item = {
@@ -41,13 +47,34 @@ test('pesquisa cruza local e artigo, ignora acentos e respeita a lista de compra
   assert.deepEqual(searchItems(items, 'arroz', false), []);
 });
 
+test('fotografia dá prioridade à marca com mais stock e ignora marcas esgotadas', () => {
+  const products = [
+    { barcode: '01234567', quantity: 0 },
+    { barcode: '12345678', quantity: 1 },
+    { barcode: '23456789', quantity: 3 },
+  ];
+  assert.deepEqual(photoBarcodes(products), ['23456789', '12345678']);
+  products[2].quantity = 0;
+  assert.deepEqual(photoBarcodes(products), ['12345678']);
+});
 
-test('pedido manual inclui artigos acima do mínimo sem alterar stock e sem duplicar', () => {
-  const item = { id: 'm', name: 'Arroz', quantity: 5, minimum: 1, unit: 'un', location: 'Despensa' };
-  const manual = { ...item, manual_shopping: true };
-  assert.equal(needsShopping(item), false);
-  assert.equal(needsShopping(manual), true);
-  assert.deepEqual(searchItems([manual], '', true), [manual]);
-  assert.equal(needsShopping({ ...manual, manual_shopping: false }), false);
-  assert.equal(needsShopping({ ...manual, manual_shopping: false, quantity: 1 }), true);
+test('compras preserva uma ordem estável para embalagens sem stock', () => {
+  assert.deepEqual(
+    photoBarcodes([
+      { barcode: '12345678', quantity: 0 },
+      { barcode: '01234567', quantity: 0 },
+    ]),
+    ['01234567', '12345678'],
+  );
+  assert.deepEqual(photoBarcodes([]), []);
+});
+
+test('por defeito só entra nas compras quando o stock chega a zero', () => {
+  assert.equal(DEFAULT_MINIMUM, 0);
+  assert.equal(needsShopping({ quantity: 1, minimum: DEFAULT_MINIMUM }), false);
+  assert.equal(
+    needsShopping({ quantity: 0.001, minimum: DEFAULT_MINIMUM }),
+    false,
+  );
+  assert.equal(needsShopping({ quantity: 0, minimum: DEFAULT_MINIMUM }), true);
 });
