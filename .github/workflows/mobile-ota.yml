@@ -21,8 +21,9 @@ jobs:
       run:
         working-directory: mobile
     env:
-      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.INVENTORY_DEV_SUPABASE_URL }}
-      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.INVENTORY_DEV_SUPABASE_ANON_KEY }}
+      # Public client configuration; the publishable key is designed for distribution in the APK/OTA.
+      EXPO_PUBLIC_SUPABASE_URL: https://bntauimvpstjzdroxfwg.supabase.co
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.INVENTORY_DEV_SUPABASE_ANON_KEY || 'sb_publishable_T1dFMGG_PU9OQFkjfygXhA_8dd1xZKU' }}
       EXPO_PUBLIC_API_URL: https://inventory-app-api-ff.vercel.app
     steps:
       - uses: actions/checkout@v4
