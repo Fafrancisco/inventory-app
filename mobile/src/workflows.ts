@@ -17,6 +17,24 @@ export function normalize(value: string) {
     .toLowerCase()
     .replace(/\s+/g, ' ');
 }
+// Reuse existing shopping requests, including those created before the inventory shortcut.
+export function shoppingPlanForItem(
+  item: Item,
+  all: Item[],
+  fallbackLocation: string,
+): Action | null {
+  if (
+    item.quantity <= item.minimum ||
+    all.some((row) => row.planned && normalize(row.name) === normalize(item.name))
+  ) {
+    return null;
+  }
+  return {
+    type: 'plan',
+    name: item.name,
+    location: item.location.trim() || fallbackLocation,
+  };
+}
 const aisles: [string, RegExp][] = [
   ['Congelados', /congelad|gelado|sorvete/],
   [
