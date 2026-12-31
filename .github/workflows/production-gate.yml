@@ -4,12 +4,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      rollback_on_failure:
-        description: Promote the previous ready deployment if the smoke gate fails
-        required: false
-        default: true
-        type: boolean
 
 concurrency:
   group: production-gate
@@ -26,6 +20,7 @@ env:
 jobs:
   database-changes:
     name: Detect database changes
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       changed: ${{ steps.detect.outputs.changed }}
@@ -50,7 +45,7 @@ jobs:
   database-migrate:
     name: Apply changed database schema
     needs: database-changes
-    if: needs.database-changes.outputs.changed == 'true'
+    if: github.ref == 'refs/heads/main' && needs.database-changes.outputs.changed == 'true'
     runs-on: ubuntu-latest
     environment: database-migration
     steps:
@@ -66,6 +61,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Require current main commit before migration
+        run: |
+          test "$GITHUB_REF" = 'refs/heads/main'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          latest="$(git ls-remote origin refs/heads/main | cut -f1)"
+          test "$latest" = "$GITHUB_SHA" || { echo "::error::main advanced; run a new deployment from current main."; exit 1; }
       - name: Apply database schema
         env:
           POSTGRES_URL: ${{ secrets.POSTGRES_URL }}
@@ -76,6 +77,7 @@ jobs:
     needs: [database-changes, database-migrate]
     if: >-
       always() &&
+      github.ref == 'refs/heads/main' &&
       needs.database-changes.result == 'success' &&
       (needs.database-migrate.result == 'success' || needs.database-migrate.result == 'skipped')
     runs-on: ubuntu-latest
@@ -146,55 +148,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  rollback:
-    name: Roll back failed production gate
+  report-failure:
+    name: Report failed production gate
     needs: smoke
-    if: >-
-      ${{ failure() &&
-      (github.event_name != 'workflow_dispatch' || inputs.rollback_on_failure) }}
+    if: github.ref == 'refs/heads/main' && failure()
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
     steps:
-      - name: Check rollback credentials
-        id: credentials
+      - name: Require a fix or revert on main
         run: |
-          if [ -z "${VERCEL_TOKEN}" ]; then
-            echo "enabled=false" >> "${GITHUB_OUTPUT}"
-            echo "VERCEL_TOKEN is not configured; skipping automatic rollback."
-          else
-            echo "enabled=true" >> "${GITHUB_OUTPUT}"
-          fi
-
-      - name: Find the previous ready production deployment
-        id: previous
-        if: steps.credentials.outputs.enabled == 'true'
-        run: |
-          deployments="$(curl --fail --silent --show-error \
-            -H "Authorization: Bearer ${VERCEL_TOKEN}" \
-            "https://api.vercel.com/v6/deployments?projectId=${VERCEL_PROJECT_ID}&teamId=${VERCEL_ORG_ID}&target=production&limit=20")"
-
-          previous_uid="$(printf '%s' "${deployments}" | jq -r --arg sha "${GITHUB_SHA}" '
-            [.deployments[] | select(.state == "READY" and .meta.githubCommitSha != $sha)]
-            | sort_by(.createdAt) | reverse | .[0].uid // empty
-          ')"
-
-          if [ -z "${previous_uid}" ]; then
-            echo "No previous ready production deployment found" >&2
-            exit 1
-          fi
-
-          echo "deployment_uid=${previous_uid}" >> "${GITHUB_OUTPUT}"
-
-      - name: Promote previous deployment
-        if: steps.credentials.outputs.enabled == 'true'
-        run: |
-          npx --yes vercel@latest promote "${{ steps.previous.outputs.deployment_uid }}" \
-            --scope "${VERCEL_ORG_ID}" \
-            --token "${VERCEL_TOKEN}" \
-            --yes
-
-      - name: Report rollback
-        if: steps.credentials.outputs.enabled == 'true'
-        run: echo "Production smoke gate failed; previous ready deployment was promoted."
+          echo "::error::Production gate failed. Fix or revert through a PR on main, then deploy the new main commit. No historical deployment will be promoted automatically."
+          exit 1
