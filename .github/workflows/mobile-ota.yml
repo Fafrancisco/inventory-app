@@ -39,6 +39,7 @@ jobs:
           test -n "$EXPO_TOKEN" || { echo "::error::Configure EXPO_TOKEN in Actions secrets."; exit 1; }
           test -n "$EXPO_PUBLIC_SUPABASE_URL" && test -n "$EXPO_PUBLIC_SUPABASE_ANON_KEY"
           test "$EXPO_PUBLIC_SUPABASE_URL" = "https://bntauimvpstjzdroxfwg.supabase.co"
+      # Retain API compatibility for clients on the earlier OTA. The inventory shortcut uses household_action.
       - name: Confirm production shopping API is deployed
         run: |
           status="$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' \
