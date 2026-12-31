@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import {
   initializeLocalProducts,
+  initializeLocalShopping,
+  setShopping,
   listLocalProducts,
   addLocalProduct,
   adjustItem,
@@ -137,5 +139,28 @@ test('associações antigas permanecem sem stock identificado e tentativas invá
     /outro artigo/,
   );
   assert.equal(db.getFirstSync('SELECT COUNT(*) AS n FROM items').n, 1);
+  sql.close();
+});
+
+
+test('pedido manual local é persistido, removível e concluído com a compra', () => {
+  const { db, sql } = setup();
+  addLocalProduct(db, product('111'), item);
+  addLocalProduct(db, product('111'), null);
+  initializeLocalShopping(db);
+  initializeLocalShopping(db);
+  const state = () => ({ ...db.getFirstSync('SELECT quantity,manual_shopping FROM items WHERE id=?', 'rice') });
+  assert.deepEqual(state(), { quantity: 2, manual_shopping: 0 });
+  setShopping(db, 'rice', true);
+  setShopping(db, 'rice', true);
+  assert.deepEqual(state(), { quantity: 2, manual_shopping: 1 });
+  setShopping(db, 'rice', false);
+  assert.deepEqual(state(), { quantity: 2, manual_shopping: 0 });
+  setShopping(db, 'rice', true);
+  assert.throws(() => setShopping(db, 'rice', false, 999999999));
+  assert.deepEqual(state(), { quantity: 2, manual_shopping: 1 });
+  setShopping(db, 'rice', false, 3);
+  assert.deepEqual(state(), { quantity: 5, manual_shopping: 0 });
+  assert.equal(listLocalProducts(db, 'rice')[0].count, 2);
   sql.close();
 });

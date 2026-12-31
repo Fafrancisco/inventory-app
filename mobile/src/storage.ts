@@ -8,6 +8,8 @@ import {
   adjustItem,
   changeProductStock,
   addLocalProduct,
+  initializeLocalShopping,
+  setShopping,
 } from './local-product-storage';
 
 const database = SQLite.openDatabaseSync('inventory-local.db');
@@ -15,11 +17,12 @@ export function initialize() {
   database.execSync(
     `CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, quantity REAL NOT NULL, minimum REAL NOT NULL, unit TEXT NOT NULL, location TEXT NOT NULL);`,
   );
+  initializeLocalShopping(database);
 }
 export function loadItems(): Item[] {
-  return database.getAllSync<Item>(
-    'SELECT id, name, quantity, minimum, unit, location FROM items ORDER BY name COLLATE NOCASE',
-  );
+  return database.getAllSync<Omit<Item, 'manual_shopping'> & { manual_shopping: number }>(
+    'SELECT id, name, quantity, minimum, unit, location, manual_shopping FROM items ORDER BY name COLLATE NOCASE',
+  ).map(item => ({ ...item, manual_shopping: !!item.manual_shopping }));
 }
 export function saveItem(item: Item) {
   assertItemStock(database, item);
@@ -32,6 +35,9 @@ export function saveItem(item: Item) {
     item.unit,
     item.location,
   );
+}
+export function setLocalShopping(id: string, selected: boolean, purchase = 0) {
+  setShopping(database, id, selected, purchase);
 }
 export function deleteItem(id: string) {
   database.runSync('DELETE FROM items WHERE id = ?', id);
@@ -80,3 +86,4 @@ export function addScannedProduct(
 ) {
   addLocalProduct(database, product, newItem);
 }
+

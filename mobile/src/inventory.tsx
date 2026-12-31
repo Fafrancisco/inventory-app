@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Item, needsShopping, searchItems } from './domain';
+import { Item, needsRestocking, needsShopping, searchItems } from './domain';
 import { ItemEditor, Editor, Operations, decimal } from './item-editor';
 import { Button, Icon, Pantry, Tool } from './ui';
 import { s, theme as c } from './theme';
@@ -110,7 +110,8 @@ export function Inventory({
     </View>
   );
   function renderItem({ item }: { item: Item }) {
-    const lowStock = needsShopping(item);
+    const lowStock = needsRestocking(item);
+    const inShopping = needsShopping(item);
     const count = decimal(item.quantity);
     const narrow =
       width < 360 ||
@@ -159,6 +160,9 @@ export function Inventory({
               {shopping ? count + ' ' + item.unit + ' · ' : ''}Mín.{' '}
               {decimal(item.minimum)} {item.unit}
             </Text>
+            {shopping && item.manual_shopping && (
+              <Text style={s.small}>Adicionado manualmente</Text>
+            )}
             {lowStock && !shopping && (
               <Text style={v.flag}>
                 {item.quantity === 0 ? 'Esgotado' : 'A repor'}
@@ -175,36 +179,52 @@ export function Inventory({
             onPress={change}
           />
         ) : (
-          <View style={[s.row, v.counter]}>
-            <Tool
-              label={'Diminuir ' + item.name}
-              icon="minus"
-              disabled={disabled || item.quantity === 0}
-              onPress={() =>
-                void actions.adjust(item, -Math.min(1, item.quantity))
-              }
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                'Ajustar ' + item.name + ', ' + count + ' ' + item.unit
-              }
-              disabled={disabled}
-              style={[s.touch, { maxWidth: narrow ? 150 : 64 }]}
-              onPress={change}
-            >
-              <Text
-                style={[s.name, s.center, { fontVariant: ['tabular-nums'] }]}
+          <View style={[v.itemActions, width >= 520 && !narrow && s.row]}>
+            <View style={[s.row, v.counter]}>
+              <Tool
+                label={'Diminuir ' + item.name}
+                icon="minus"
+                disabled={disabled || item.quantity === 0}
+                onPress={() =>
+                  void actions.adjust(item, -Math.min(1, item.quantity))
+                }
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  'Ajustar ' + item.name + ', ' + count + ' ' + item.unit
+                }
+                disabled={disabled}
+                style={[s.touch, { maxWidth: narrow ? 150 : 64 }]}
+                onPress={change}
               >
-                {count}
-              </Text>
-              <Text style={[s.small, s.center]}>{item.unit}</Text>
-            </Pressable>
+                <Text
+                  style={[s.name, s.center, { fontVariant: ['tabular-nums'] }]}
+                >
+                  {count}
+                </Text>
+                <Text style={[s.small, s.center]}>{item.unit}</Text>
+              </Pressable>
+              <Tool
+                label={'Aumentar ' + item.name}
+                icon="plus"
+                disabled={disabled || item.quantity + 1 > 999999999.999}
+                onPress={() => void actions.adjust(item, 1)}
+              />
+            </View>
             <Tool
-              label={'Aumentar ' + item.name}
-              icon="plus"
-              disabled={disabled || item.quantity + 1 > 999999999.999}
-              onPress={() => void actions.adjust(item, 1)}
+              testID={'shopping-' + item.id}
+              icon={inShopping ? 'basket-check-outline' : 'basket-plus-outline'}
+              label={
+                item.manual_shopping
+                  ? 'Retirar pedido manual de compras: ' + item.name
+                  : lowStock
+                    ? item.name + ' já está nas compras por stock mínimo'
+                    : 'Adicionar ' + item.name + ' à lista de compras'
+              }
+              solid={inShopping}
+              disabled={disabled || (lowStock && !item.manual_shopping)}
+              onPress={() => void actions.setShopping(item, !item.manual_shopping)}
             />
           </View>
         )}
@@ -263,7 +283,7 @@ export function Inventory({
                     style={[s.row, s.touch]}
                     onPress={() => switchTo(1)}
                   >
-                    <Text style={s.link}>{low} a repor</Text>
+                    <Text style={s.link}>{low} nas compras</Text>
                     <Icon name="arrow-right" size={18} color={c.primary} />
                   </Pressable>
                 )}
@@ -302,7 +322,7 @@ export function Inventory({
                   {searching
                     ? 'Experimenta outro nome ou local.'
                     : shopping
-                      ? 'Quando um artigo atingir o mínimo, aparece aqui.'
+                      ? 'Adiciona artigos no inventário. Os que atingem o mínimo aparecem aqui automaticamente.'
                       : 'Adiciona um artigo e escolhe quando deve entrar na lista de compras.'}
                 </Text>
                 {searching ? (
@@ -377,6 +397,7 @@ const v = StyleSheet.create({
   top: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8, gap: 12 },
   list: { flexGrow: 1, paddingHorizontal: 20, paddingBottom: 24 },
   caption: { minHeight: 44, borderBottomWidth: 1, borderColor: c.border },
+  itemActions: { alignItems: 'flex-end', gap: 4 },
   counter: {
     backgroundColor: c.soft,
     borderRadius: 16,
@@ -426,3 +447,4 @@ const v = StyleSheet.create({
   },
   badge: { color: c.amber, fontSize: 13, fontWeight: '700' },
 });
+

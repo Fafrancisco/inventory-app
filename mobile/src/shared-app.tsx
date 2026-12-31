@@ -527,6 +527,17 @@ function Households({ userId }: { userId: string }) {
             reload,
           )
         }
+        setShopping={(item, selected, purchase = 0) =>
+          perform(
+            () => remote.command('set_shopping_item', {
+              p_household: home.id,
+              p_item: item.id,
+              p_selected: selected,
+              p_delta: purchase,
+            }),
+            reload,
+          )
+        }
         adjust={(item, delta) =>
           perform(
             () =>
@@ -598,3 +609,4 @@ function Households({ userId }: { userId: string }) {
     </>
   );
 }
+
