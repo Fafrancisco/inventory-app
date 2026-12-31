@@ -1,12 +1,15 @@
-name: Inspect Android OTA history
+name: Restore previous Android production update
 on:
   push:
     branches: [codex/recover-android-ota]
     paths: ['.github/workflows/ota-recovery.yml']
 permissions:
   contents: read
+concurrency:
+  group: android-ota-production
+  cancel-in-progress: false
 jobs:
-  inspect:
+  restore:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -17,7 +20,13 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - name: Read Android production update history
+      - name: Confirm current production update has not changed
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: npx --yes eas-cli@28.5.0 update:view 51bd2916-f320-4a94-bcd9-43239e68bbd4 --json
+        run: |
+          npx --yes eas-cli@28.5.0 update:list --branch production --limit 3 --json --non-interactive > "$RUNNER_TEMP/ota-history.json"
+          node -e "const h=require(process.env.RUNNER_TEMP+'/ota-history.json'); if(h.currentPage?.[0]?.group!=='f8a6b399-3153-4505-92d0-5b2c2271e73f') throw Error('Production has changed; inspect before restoring');"
+      - name: Republish previous production update
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: npx --yes eas-cli@28.5.0 update:republish --group 51bd2916-f320-4a94-bcd9-43239e68bbd4 --destination-branch production --platform android --message "Recuperar versão anterior da interface e compras" --non-interactive
