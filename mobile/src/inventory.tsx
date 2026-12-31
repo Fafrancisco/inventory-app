@@ -5,6 +5,7 @@ import {
   type Act,
   normalize,
   shoppingPlanForItem,
+  shoppingRequestWithPhotos,
 } from './workflows';
 import * as Updates from 'expo-updates';
 import {
@@ -93,7 +94,9 @@ export function Inventory({
     home = tab === 2;
   const [place, setPlace] = useState<string | null>(null);
   const shoppingRows = useMemo(() => {
-    const manual = all.filter((i) => i.planned);
+    const manual = all
+      .filter((i) => i.planned)
+      .map((i) => shoppingRequestWithPhotos(i, all));
     return sortShopping([
       ...manual,
       ...items.filter(
