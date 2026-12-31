@@ -1,7 +1,18 @@
 import { WorkPanel, SwipeArchive, type Panel } from './workflow-ui';
-import { sortShopping, aisle, type Act, normalize } from './workflows';
+import {
+  sortShopping,
+  aisle,
+  type Act,
+  normalize,
+  shoppingPlanForItem,
+} from './workflows';
 import * as Updates from 'expo-updates';
-import { LocationChoices, locationIcon, SavedLocations } from './location';
+import {
+  LocationChoices,
+  locationIcon,
+  SavedLocations,
+  suggestLocation,
+} from './location';
 import { locationKey, places } from './places';
 import { HouseLocations } from './house-locations';
 import { ItemIcon } from './item-icon';
@@ -183,6 +194,13 @@ export function Inventory({
   function renderItem({ item, index }: { item: Item; index: number }) {
     const lowStock = needsShopping(item);
     const count = decimal(item.quantity);
+    const plan = shopping
+      ? null
+      : shoppingPlanForItem(
+          item,
+          all,
+          item.location.trim() || suggestLocation(items, item.name),
+        );
     const narrow =
       width < 350 ||
       fontScale > 1.45 ||
@@ -274,37 +292,60 @@ export function Inventory({
               onPress={change}
             />
           ) : (
-            <View style={[s.row, v.counter]}>
-              <Tool
-                label={'Diminuir ' + item.name}
-                icon="minus"
-                disabled={disabled || item.quantity === 0}
-                onPress={() =>
-                  void actions.adjust(item, -Math.min(1, item.quantity))
-                }
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={
-                  'Ajustar ' + item.name + ', ' + count + ' ' + item.unit
-                }
-                disabled={disabled}
-                style={[s.touch, { maxWidth: narrow ? 150 : 64 }]}
-                onPress={change}
-              >
-                <Text
-                  style={[s.name, s.center, { fontVariant: ['tabular-nums'] }]}
+            <View
+              style={[
+                v.itemActions,
+                !narrow && width >= 480 && v.inlineActions,
+              ]}
+            >
+              <View style={[s.row, v.counter]}>
+                <Tool
+                  label={'Diminuir ' + item.name}
+                  icon="minus"
+                  disabled={disabled || item.quantity === 0}
+                  onPress={() =>
+                    void actions.adjust(item, -Math.min(1, item.quantity))
+                  }
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    'Ajustar ' + item.name + ', ' + count + ' ' + item.unit
+                  }
+                  disabled={disabled}
+                  style={[s.touch, { maxWidth: narrow ? 150 : 64 }]}
+                  onPress={change}
                 >
-                  {count}
-                </Text>
-                <Text style={[s.small, s.center]}>{item.unit}</Text>
-              </Pressable>
-              <Tool
-                label={'Aumentar ' + item.name}
-                icon="plus"
-                disabled={disabled || item.quantity + 1 > 999999999.999}
-                onPress={() => void actions.adjust(item, 1)}
-              />
+                  <Text
+                    style={[s.name, s.center, { fontVariant: ['tabular-nums'] }]}
+                  >
+                    {count}
+                  </Text>
+                  <Text style={[s.small, s.center]}>{item.unit}</Text>
+                </Pressable>
+                <Tool
+                  label={'Aumentar ' + item.name}
+                  icon="plus"
+                  disabled={disabled || item.quantity + 1 > 999999999.999}
+                  onPress={() => void actions.adjust(item, 1)}
+                />
+              </View>
+              <View style={[s.tint, { borderRadius: 16 }]}>
+                <Tool
+                  label={
+                    plan
+                      ? 'Adicionar ' + item.name + ' às compras'
+                      : item.name + ' já está na lista de compras'
+                  }
+                  icon={plan ? 'basket-plus-outline' : 'basket-check-outline'}
+                  testID={'shopping-' + item.id}
+                  solid={!plan}
+                  disabled={disabled || !plan}
+                  onPress={() => {
+                    if (plan) void act(plan);
+                  }}
+                />
+              </View>
             </View>
           )}
         </View>
@@ -569,6 +610,12 @@ const v = StyleSheet.create({
   top: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8, gap: 12 },
   list: { flexGrow: 1, paddingHorizontal: 20, paddingBottom: 24 },
   caption: { minHeight: 44, borderBottomWidth: 1, borderColor: c.border },
+  itemActions: { alignItems: 'flex-end', gap: 4 },
+  inlineActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
   counter: {
     backgroundColor: c.soft,
     borderRadius: 24,
