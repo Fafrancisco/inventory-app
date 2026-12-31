@@ -17,6 +17,28 @@ export function normalize(value: string) {
     .toLowerCase()
     .replace(/\s+/g, ' ');
 }
+// A planned request has its own ID and no product association. Reuse the
+// household's existing article photos for display only, preferring current
+// articles at the request's location and falling back to known alternatives.
+export function shoppingRequestWithPhotos(request: Item, inventory: Item[]): Item {
+  if (!request.planned) return request;
+  const name = normalize(request.name);
+  const location = normalize(request.location);
+  const rank = (item: Item) =>
+    (item.archived_at ? 2 : 0) +
+    (normalize(item.location) === location ? 0 : 1);
+  const matches = inventory
+    .filter((item) => !item.planned && normalize(item.name) === name)
+    .sort((a, b) => rank(a) - rank(b));
+  const barcodes = [
+    ...new Set([
+      ...(request.barcodes ?? []),
+      ...matches.flatMap((item) => item.barcodes ?? []),
+    ]),
+  ];
+  return barcodes.length ? { ...request, barcodes } : request;
+}
+
 // Reuse existing shopping requests, including those created before the inventory shortcut.
 export function shoppingPlanForItem(
   item: Item,
