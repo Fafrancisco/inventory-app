@@ -1,0 +1,55 @@
+name: Android OTA production
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/mobile-ota.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ota-production
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.INVENTORY_DEV_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.INVENTORY_DEV_SUPABASE_ANON_KEY }}
+      EXPO_PUBLIC_API_URL: https://inventory-app-api-ff.vercel.app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Require Expo and production configuration
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          test -n "$EXPO_TOKEN" || { echo "::error::Configure EXPO_TOKEN in Actions secrets."; exit 1; }
+          test -n "$EXPO_PUBLIC_SUPABASE_URL" && test -n "$EXPO_PUBLIC_SUPABASE_ANON_KEY"
+          test "$EXPO_PUBLIC_SUPABASE_URL" = "https://bntauimvpstjzdroxfwg.supabase.co"
+      - name: Confirm production shopping API is deployed
+        run: |
+          status="$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' \
+            -X POST "$EXPO_PUBLIC_API_URL/api/inventory-command" \
+            -H 'Authorization: Bearer invalid-deployment-check' \
+            -H 'Content-Type: application/json' \
+            --data '{"kind":"set_shopping_item","args":{"p_household":"00000000-0000-0000-0000-000000000001","p_item":"00000000-0000-0000-0000-000000000002","p_selected":true,"p_delta":0,"p_request_id":"00000000-0000-0000-0000-000000000003"}}')"
+          test "$status" = "401" || { echo "::error::Shopping API not ready (HTTP $status)."; exit 1; }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Publish Android OTA
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: npx --yes eas-cli@28.5.0 update --channel production --platform android --environment production --message "Android inventory update ${GITHUB_SHA:0:8}" --non-interactive
