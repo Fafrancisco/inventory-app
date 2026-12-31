@@ -11,7 +11,7 @@ import {
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { buildCatalogue, inferName, type Association } from './article-match';
-import type { Item } from './domain';
+import { DEFAULT_MINIMUM, type Item } from './domain';
 import { lookupFood, verifiedLabels, type FoodProduct } from './food-catalog';
 import type { ScannedProduct } from './storage';
 import { Button, ErrorText, Field, Tool } from './ui';
@@ -207,7 +207,7 @@ export function Scanner({
           id,
           name,
           quantity: 0,
-          minimum: 1,
+          minimum: DEFAULT_MINIMUM,
           unit: 'un',
           location: location.trim(),
         };

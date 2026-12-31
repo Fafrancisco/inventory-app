@@ -14,7 +14,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Item, parseQuantity } from './domain';
+import { DEFAULT_MINIMUM, type Item, parseQuantity } from './domain';
 import { Button, ErrorText, Field, Tool } from './ui';
 import { s, theme as c } from './theme';
 
@@ -62,7 +62,9 @@ export function ItemEditor({
       ? decimal(Math.max(1, Math.floor(item.minimum - item.quantity) + 1))
       : '1',
   );
-  const [minimum, setMinimum] = useState(decimal(item?.minimum ?? 1));
+  const [minimum, setMinimum] = useState(
+    decimal(item?.minimum ?? DEFAULT_MINIMUM),
+  );
   const [unit, setUnit] = useState(item?.unit ?? 'un');
   const [chosenLocation, setLocation] = useState(item?.location || null);
   const location =

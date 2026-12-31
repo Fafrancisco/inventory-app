@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import {
+  DEFAULT_MINIMUM,
   photoBarcodes,
   needsShopping,
   parseQuantity,
@@ -66,4 +67,14 @@ test('compras preserva uma ordem estável para embalagens sem stock', () => {
     ['01234567', '12345678'],
   );
   assert.deepEqual(photoBarcodes([]), []);
+});
+
+test('por defeito só entra nas compras quando o stock chega a zero', () => {
+  assert.equal(DEFAULT_MINIMUM, 0);
+  assert.equal(needsShopping({ quantity: 1, minimum: DEFAULT_MINIMUM }), false);
+  assert.equal(
+    needsShopping({ quantity: 0.001, minimum: DEFAULT_MINIMUM }),
+    false,
+  );
+  assert.equal(needsShopping({ quantity: 0, minimum: DEFAULT_MINIMUM }), true);
 });

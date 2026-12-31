@@ -1,3 +1,5 @@
+export const DEFAULT_MINIMUM = 0;
+
 export type Item = {
   id: string;
   name: string;
