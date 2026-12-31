@@ -1,3 +1,4 @@
+import { SavedLocations } from './location';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -110,6 +111,7 @@ function Households({ userId }: { userId: string }) {
   const generation = useRef(0);
   const initialSelection = useRef(true);
   const [working, setWorking] = useState(false);
+  const [locations, setLocations] = useState<string[]>([]);
   const [scanner, setScanner] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -131,10 +133,11 @@ function Households({ userId }: { userId: string }) {
     setLoading(true);
     setMessage('');
     try {
-      const [rows, people, operation] = await Promise.all([
+      const [rows, people, operation, names] = await Promise.all([
         target ? remote.inventory(target.id) : remote.households(),
         target ? remote.members(target.id) : [],
         remote.pending(),
+        target ? remote.savedLocations(target.id) : [],
       ]);
       if (current !== generation.current) return;
       if (target) {
@@ -145,6 +148,7 @@ function Households({ userId }: { userId: string }) {
             minimum: Number(x.minimum),
           })),
         );
+        setLocations(names);
         setMembers(people);
       } else {
         const houses = rows as House[];
@@ -181,6 +185,7 @@ function Households({ userId }: { userId: string }) {
   }, []);
   async function select(target: House | null) {
     setItems([]);
+    setLocations([]);
     setMembers([]);
     setGenerated('');
     setName('');
@@ -226,8 +231,12 @@ function Households({ userId }: { userId: string }) {
         const ticket = ++seq,
           version = generation.current;
         try {
-          const next = await remote.inventory(home!.id);
-          if (active && seq === ticket && version === generation.current)
+          const [next, names] = await Promise.all([
+            remote.inventory(home!.id),
+            remote.savedLocations(home!.id),
+          ]);
+          if (active && seq === ticket && version === generation.current) {
+            setLocations(names);
             setItems(
               next.map((i) => ({
                 ...i,
@@ -235,6 +244,7 @@ function Households({ userId }: { userId: string }) {
                 minimum: Number(i.minimum),
               })),
             );
+          }
         } catch {
           if (active)
             setMessage('Sincronização interrompida. Desliza para atualizar.');
@@ -532,8 +542,11 @@ function Households({ userId }: { userId: string }) {
   );
   const reload = () => refresh(home);
   return (
-    <>
+    <SavedLocations.Provider value={locations}>
       <Inventory
+        addLocation={(name) =>
+          perform(() => remote.addLocation(home.id, name), reload)
+        }
         onScan={setScanner}
         key={home.id}
         items={items}
@@ -656,6 +669,6 @@ function Households({ userId }: { userId: string }) {
           }
         />
       )}
-    </>
+    </SavedLocations.Provider>
   );
 }

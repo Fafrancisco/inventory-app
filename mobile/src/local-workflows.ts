@@ -1,6 +1,9 @@
 import type { LocalDatabase } from './local-product-storage';
 import type { Action } from './workflows';
 export function initWorkflows(db: LocalDatabase) {
+  db.execSync(
+    'create table if not exists saved_locations(key text primary key not null,name text not null)',
+  );
   if (
     !db
       .getAllSync<{ name: string }>('pragma table_info(items)')

@@ -58,6 +58,28 @@ export async function workflow(household: string, action: Action) {
         : 'Não foi possível confirmar a alteração. Atualiza a lista antes de repetir.',
     );
 }
+export async function savedLocations(household: string) {
+  return (
+    checked(
+      await client()
+        .from('household_locations')
+        .select('name')
+        .eq('household_id', household)
+        .order('name'),
+    ) ?? []
+  ).map((r) => r.name as string);
+}
+export async function addLocation(household: string, name: string) {
+  const { error } = await client()
+    .from('household_locations')
+    .insert({ household_id: household, name });
+  if (error)
+    throw Error(
+      error.code === '23505'
+        ? 'O local já existe.'
+        : 'Não foi possível guardar o local.',
+    );
+}
 export async function inventory(household: string): Promise<Item[]> {
   const [items, requests] = await Promise.all([
     inventoryRows(household),

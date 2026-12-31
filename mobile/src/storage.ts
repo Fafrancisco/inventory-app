@@ -10,10 +10,25 @@ import {
   addLocalProduct,
 } from './local-product-storage';
 
+import { locationKey } from './places';
 import { initWorkflows, localAction } from './local-workflows';
 import { planned, type Action } from './workflows';
 export function workflow(a: Action) {
   localAction(database, a, String(Date.now()) + '-' + Math.random());
+}
+export function saveLocation(name: string) {
+  database.runSync(
+    'insert into saved_locations(key,name) values(?,?)',
+    locationKey(name),
+    name,
+  );
+}
+export function localLocations() {
+  return database
+    .getAllSync<{ name: string }>(
+      'select name from saved_locations order by name',
+    )
+    .map((r) => r.name);
 }
 const database = SQLite.openDatabaseSync('inventory-local.db');
 export function initialize() {

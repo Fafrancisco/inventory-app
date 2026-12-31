@@ -1,3 +1,4 @@
+import { SavedLocations } from './src/location';
 import React, { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -5,6 +6,8 @@ import { StatusBar } from 'expo-status-bar';
 import { Item } from './src/domain';
 import {
   archiveItem,
+  localLocations,
+  saveLocation,
   workflow,
   restoreScan,
   initialize,
@@ -29,11 +32,13 @@ function Local({ onShared }: { onShared: () => void }) {
   const [items, setItems] = useState<Item[]>([]);
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
+  const [locations, setLocations] = useState<string[]>([]);
   const [scanner, setScanner] = useState<string | null>(null);
   async function run(task: () => void) {
     try {
       task();
       setItems(loadItems());
+      setLocations(localLocations());
       setReady(true);
       setError('');
       return true;
@@ -65,8 +70,9 @@ function Local({ onShared }: { onShared: () => void }) {
     return () => clearTimeout(start);
   }, []);
   return (
-    <>
+    <SavedLocations.Provider value={locations}>
       <Inventory
+        addLocation={(name) => run(() => saveLocation(name))}
         onScan={setScanner}
         local
         act={(a) => run(() => workflow(a))}
@@ -137,7 +143,7 @@ function Local({ onShared }: { onShared: () => void }) {
           }}
         />
       )}
-    </>
+    </SavedLocations.Provider>
   );
 }
 export default function App() {

@@ -4,27 +4,8 @@ import type { Item } from './domain';
 import { Field, Icon } from './ui';
 import { s, theme as c } from './theme';
 
-const defaults = ['Despensa', 'Frigorífico', 'Arca', 'Arca da arrecadação'];
-export function locationKey(name: string) {
-  return name
-    .trim()
-    .replace(/\s+/g, ' ')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-}
-export function places(items: Item[], includeDefaults = false) {
-  const values = new Map<string, string>();
-  for (const name of [
-    ...(includeDefaults ? defaults : []),
-    ...items.map((i) => i.location),
-  ]) {
-    const key = locationKey(name);
-    if (!values.has(key) && (!includeDefaults || key))
-      values.set(key, name.trim());
-  }
-  return [...values.values()];
-}
+import { defaults, locationKey, places } from './places';
+export const SavedLocations = React.createContext<string[]>([]);
 
 export function locationIcon(place: string) {
   const key = locationKey(place);
@@ -163,7 +144,7 @@ export function LocationField({
   suggested?: boolean;
 }) {
   const [custom, setCustom] = useState(false);
-  const options = places(items, true);
+  const options = places(items, true, React.useContext(SavedLocations));
   const selected = value.trim();
   const ordered =
     selected && !custom

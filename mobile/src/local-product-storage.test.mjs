@@ -178,3 +178,18 @@ test('mover embalagens preserva totais e arquivo exige a mesma versão', () => {
   localAction(db, purge, '');
   assert.equal(listLocalProducts(db, 'other').length, 0);
 });
+
+test('locais guardados sobrevivem à inicialização sem criar artigos', () => {
+  const { db } = setup();
+  initWorkflows(db);
+  db.runSync("insert into saved_locations values ('arca 2','Arca 2')");
+  initWorkflows(db);
+  assert.equal(
+    db.getFirstSync('select name from saved_locations').name,
+    'Arca 2',
+  );
+  assert.throws(() =>
+    db.runSync("insert into saved_locations values ('arca 2','ARCA 2')"),
+  );
+  assert.equal(db.getFirstSync('select count(*) n from items').n, 0);
+});

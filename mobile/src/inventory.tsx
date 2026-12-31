@@ -1,7 +1,9 @@
 import { WorkPanel, SwipeArchive, type Panel } from './workflow-ui';
 import { sortShopping, aisle, type Act, normalize } from './workflows';
 import * as Updates from 'expo-updates';
-import { LocationChoices, locationIcon, locationKey, places } from './location';
+import { LocationChoices, locationIcon, SavedLocations } from './location';
+import { locationKey, places } from './places';
+import { HouseLocations } from './house-locations';
 import { ItemIcon } from './item-icon';
 import React, { useState, useMemo } from 'react';
 import {
@@ -31,6 +33,7 @@ type Props = Operations & {
   act: Act;
   house: string;
   settings: React.ReactNode;
+  addLocation: (name: string) => Promise<boolean>;
   notice?: React.ReactNode;
   disabled: boolean;
   loading?: boolean;
@@ -45,6 +48,7 @@ export function Inventory({
   act,
   house,
   settings,
+  addLocation,
   notice,
   disabled,
   loading = false,
@@ -91,7 +95,11 @@ export function Inventory({
     ]);
   }, [items, all]);
   const list = shopping ? shoppingRows : items;
-  const locations = useMemo(() => places(list), [list]);
+  const saved = React.useContext(SavedLocations);
+  const locations = useMemo(
+    () => places(list, false, shopping ? [] : saved),
+    [list, shopping, saved],
+  );
   const activePlace =
     locations.find(
       (v) => place !== null && locationKey(v) === locationKey(place),
@@ -114,6 +122,8 @@ export function Inventory({
     setPlace(null);
     setTab(index);
   };
+  const emptyLocation =
+    !shopping && !!activePlace && !query.trim() && !visible.length;
   const pending = visible.filter(needsShopping).length;
   const header = (
     <View style={s.stack}>
@@ -329,25 +339,26 @@ export function Inventory({
               )}
             </View>
           )}
-          {!home && locations.length > 1 && (
-            <View style={s.row}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ selected: activePlace === null }}
-                onPress={() => setPlace(null)}
-                style={s.touch}
-              >
-                <Text style={activePlace === null ? s.link : s.label}>
-                  Todos
-                </Text>
-              </Pressable>
-              <LocationChoices
-                options={locations}
-                value={activePlace}
-                choose={setPlace}
-              />
-            </View>
-          )}
+          {!home &&
+            (locations.length > 1 || (!shopping && saved.length > 0)) && (
+              <View style={s.row}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: activePlace === null }}
+                  onPress={() => setPlace(null)}
+                  style={s.touch}
+                >
+                  <Text style={activePlace === null ? s.link : s.label}>
+                    Todos
+                  </Text>
+                </Pressable>
+                <LocationChoices
+                  options={locations}
+                  value={activePlace}
+                  choose={setPlace}
+                />
+              </View>
+            )}
         </View>
         <FlatList
           key={tab}
@@ -366,6 +377,15 @@ export function Inventory({
                   icon="archive-outline"
                   secondary
                   onPress={() => setPanel('archive')}
+                />
+                <HouseLocations
+                  disabled={disabled}
+                  items={items}
+                  save={addLocation}
+                  open={(n) => {
+                    switchTo(0);
+                    setPlace(n);
+                  }}
                 />
                 {settings}
                 <Text selectable style={s.small}>
@@ -403,26 +423,43 @@ export function Inventory({
                   <Pantry />
                 ) : (
                   <Icon
-                    name={searching ? 'magnify' : 'basket-check-outline'}
+                    name={
+                      emptyLocation
+                        ? locationIcon(activePlace ?? '')
+                        : searching
+                          ? 'magnify'
+                          : 'basket-check-outline'
+                    }
                     size={56}
                     color={c.leaf}
                   />
                 )}
                 <Text style={[s.heading, s.center]}>
                   {searching
-                    ? 'Sem resultados'
+                    ? emptyLocation
+                      ? 'Local vazio'
+                      : 'Sem resultados'
                     : shopping
                       ? 'Tudo em dia'
                       : 'O que tens em casa?'}
                 </Text>
                 <Text style={[s.body, s.center]}>
                   {searching
-                    ? 'Experimenta outro nome ou local.'
+                    ? emptyLocation
+                      ? 'Ainda não há artigos em ' + activePlace + '.'
+                      : 'Experimenta outro nome ou local.'
                     : shopping
                       ? 'Quando um artigo atingir o mínimo, aparece aqui.'
                       : 'Adiciona um artigo e escolhe quando deve entrar na lista de compras.'}
                 </Text>
-                {searching ? (
+                {emptyLocation ? (
+                  <Button
+                    label="Adicionar artigo"
+                    icon="plus"
+                    onPress={add}
+                    disabled={disabled}
+                  />
+                ) : searching ? (
                   <Button
                     secondary
                     label="Limpar filtros"
