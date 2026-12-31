@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { buildCatalogue, inferName } from './article-match.ts';
-import { aisle, sortShopping, planned, shoppingPlanForItem } from './workflows.ts';
+import { aisle, sortShopping, planned, shoppingPlanForItem, shoppingRequestWithPhotos } from './workflows.ts';
 test('agrega entre marcas sem perder restrições alimentares', () => {
   const article = { name: 'Arroz agulha', id: 'a', unit: 'un' };
   const match = buildCatalogue([article], []);
@@ -61,4 +61,30 @@ test('não duplica pedidos manuais nem artigos a repor automaticamente', () => {
   assert.deepEqual(shoppingPlanForItem({ ...item, location: '' }, [], 'Frigorífico'), {
     type: 'plan', name: 'Natas', location: 'Frigorífico',
   });
+});
+
+test('pedidos de compra reutilizam as fotografias dos artigos correspondentes sem alterar stock', () => {
+  const request = planned({ id: 'pedido', name: '  NÁTAS ', location: 'Frigorífico' });
+  const item = { id: 'inventario', name: 'Natas', location: 'Frigorifico', quantity: 2, minimum: 0, unit: 'un', barcodes: ['foto-1', 'foto-2'] };
+  const display = shoppingRequestWithPhotos(request, [item, request]);
+  assert.deepEqual(display, { ...request, barcodes: ['foto-1', 'foto-2'] });
+  assert.equal(request.barcodes, undefined);
+  assert.equal(item.quantity, 2);
+  assert.equal(display.id, 'pedido');
+  assert.equal(display.planned, true);
+});
+
+test('fotografias das compras priorizam o local e artigos ativos, sem repetir códigos', () => {
+  const request = planned({ id: 'pedido', name: 'Leite', location: 'Despensa' });
+  const base = { name: 'Leite', quantity: 1, minimum: 0, unit: 'un' };
+  const inventory = [
+    { ...base, id: 'outro-local', location: 'Frigorífico', barcodes: ['b', 'a'] },
+    { ...base, id: 'arquivo', location: 'Despensa', archived_at: '2026-12-30', barcodes: ['c'] },
+    { ...base, id: 'mesmo-local', location: 'despensa', barcodes: ['a'] },
+    { ...base, id: 'nao-corresponde', name: 'Leite de aveia', location: 'Despensa', barcodes: ['d'] },
+    { ...request, barcodes: ['e'] },
+  ];
+  assert.deepEqual(shoppingRequestWithPhotos(request, inventory).barcodes, ['a', 'b', 'c']);
+  assert.equal(shoppingRequestWithPhotos(request, []).barcodes, undefined);
+  assert.equal(shoppingRequestWithPhotos(inventory[0], inventory), inventory[0]);
 });
