@@ -40,3 +40,26 @@ test('rejects stale totals and malformed product data without selecting a mutati
   assert.deepEqual(plan(item, [product('1', 0), product('1', 1)], 1), { kind: 'refresh' });
   assert.deepEqual(plan(item, [], 2), { kind: 'refresh' });
 });
+
+import { planStockAddition as add } from './stock-consumption.ts';
+const empty = { ...item, quantity: 0 };
+test('restocking an empty article adds the only previously identified brand', () => {
+  const p = product('1', 0);
+  assert.deepEqual(add(empty, [p], 1), { kind: 'product', product: p });
+});
+test('restocking asks which brand, including all zero-stock associations', () => {
+  const products = [product('1', 0), product('2', 0)];
+  assert.deepEqual(add(empty, products, 1), { kind: 'choose', products });
+});
+test('unidentified and already stocked articles keep existing generic addition', () => {
+  assert.deepEqual(add(empty, [], 1), { kind: 'generic' });
+  assert.deepEqual(add(item, [product('1', 1)], 1), { kind: 'generic' });
+  assert.deepEqual(add({ ...empty, unit: 'kg' }, [], 1), { kind: 'generic' });
+  assert.deepEqual(add(empty, [product('1', 0)], 0.5), { kind: 'generic' });
+});
+test('restocking rejects inconsistent stock snapshots or invalid amounts', () => {
+  assert.deepEqual(add(empty, [product('1', 1)], 1), { kind: 'refresh' });
+  assert.deepEqual(add(empty, [product('1', 0), product('1', 0)], 1), { kind: 'refresh' });
+  assert.deepEqual(add(empty, [{ ...product('1', 0), itemId: 'other' }], 1), { kind: 'refresh' });
+  assert.deepEqual(add(empty, [], 0), { kind: 'refresh' });
+});
