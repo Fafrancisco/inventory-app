@@ -38,7 +38,7 @@ import { Item, needsShopping, searchItems } from './domain';
 import { ItemEditor, Editor, Operations, decimal } from './item-editor';
 import { Button, Icon, Pantry, Tool } from './ui';
 import { s, theme as c } from './theme';
-import { planStockConsumption } from './stock-consumption';
+import { planStockAddition, planStockConsumption } from './stock-consumption';
 import type { ProductStock } from './product-stock';
 
 const tabs = [
@@ -105,38 +105,46 @@ export function Inventory({
   const [tab, setTab] = useState(0);
   const [query, setQuery] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
-  const [decrementing, setDecrementing] = useState(false);
-  const [consumeChoice, setConsumeChoice] = useState<{
+  const [adjustingStock, setAdjustingStock] = useState(false);
+  const [stockChoice, setStockChoice] = useState<{
     item: Item;
-    amount: number;
+    delta: number;
     products: ProductStock[];
   } | null>(null);
-  const decrementInFlight = useRef(false);
+  const stockAdjustmentInFlight = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
-  const disabled = parentDisabled || decrementing;
+  const disabled = parentDisabled || adjustingStock;
 
-  async function consume(item: Item, amount: number): Promise<boolean> {
-    if (parentDisabled || decrementInFlight.current || consumeChoice) return false;
-    decrementInFlight.current = true;
-    setDecrementing(true);
+  async function adjustStock(item: Item, delta: number): Promise<boolean> {
+    if (parentDisabled || stockAdjustmentInFlight.current || stockChoice) return false;
+    stockAdjustmentInFlight.current = true;
+    setAdjustingStock(true);
     try {
-      if (item.unit !== 'un' || !actions.loadProducts || !actions.adjustProduct)
-        return await actions.adjust(item, -amount);
+      if (
+        item.unit !== 'un' ||
+        (delta > 0 && item.quantity !== 0) ||
+        !actions.loadProducts ||
+        !actions.adjustProduct
+      )
+        return await actions.adjust(item, delta);
       const products = await actions.loadProducts(item);
       if (!mounted.current) return false;
-      const decision = planStockConsumption(item, products, amount);
+      const decision =
+        delta < 0
+          ? planStockConsumption(item, products, -delta)
+          : planStockAddition(item, products, delta);
       switch (decision.kind) {
         case 'generic':
-          return await actions.adjust(item, -amount);
+          return await actions.adjust(item, delta);
         case 'product':
-          return await actions.adjustProduct(item, decision.product.barcode, -amount);
+          return await actions.adjustProduct(item, decision.product.barcode, delta);
         case 'choose':
           setEditor(null);
-          setConsumeChoice({ item, amount, products: decision.products });
+          setStockChoice({ item, delta, products: decision.products });
           break;
         case 'detail':
           Alert.alert('Escolhe as embalagens', 'Abre o detalhe do artigo para indicar as embalagens consumidas individualmente.');
@@ -149,26 +157,26 @@ export function Inventory({
       if (mounted.current)
         Alert.alert('Não foi possível ajustar o stock', 'Verifica a ligação e atualiza os dados antes de repetir.');
     } finally {
-      decrementInFlight.current = false;
-      if (mounted.current) setDecrementing(false);
+      stockAdjustmentInFlight.current = false;
+      if (mounted.current) setAdjustingStock(false);
     }
     return false;
   }
 
   async function chooseProduct(product: ProductStock) {
-    if (!consumeChoice || parentDisabled || decrementInFlight.current || !actions.adjustProduct) return;
-    decrementInFlight.current = true;
-    setDecrementing(true);
+    if (!stockChoice || parentDisabled || stockAdjustmentInFlight.current || !actions.adjustProduct) return;
+    stockAdjustmentInFlight.current = true;
+    setAdjustingStock(true);
     try {
-      await actions.adjustProduct(consumeChoice.item, product.barcode, -consumeChoice.amount);
+      await actions.adjustProduct(stockChoice.item, product.barcode, stockChoice.delta);
     } catch {
       if (mounted.current)
         Alert.alert('Não foi possível ajustar o stock', 'Atualiza os dados antes de repetir.');
     } finally {
-      decrementInFlight.current = false;
+      stockAdjustmentInFlight.current = false;
       if (mounted.current) {
-        setDecrementing(false);
-        setConsumeChoice(null);
+        setAdjustingStock(false);
+        setStockChoice(null);
       }
     }
   }
@@ -409,7 +417,7 @@ export function Inventory({
                 icon="minus"
                 disabled={disabled || item.quantity === 0}
                 onPress={() =>
-                  void consume(item, Math.min(1, item.quantity))
+                  void adjustStock(item, -Math.min(1, item.quantity))
                 }
               />
               <Pressable
@@ -432,7 +440,7 @@ export function Inventory({
                 label={'Aumentar ' + item.name}
                 icon="plus"
                 disabled={disabled || item.quantity + 1 > 999999999.999}
-                onPress={() => void actions.adjust(item, 1)}
+                onPress={() => void adjustStock(item, 1)}
               />
             </View>
           )}
@@ -677,22 +685,27 @@ export function Inventory({
           </Pressable>
         ))}
       </View>
-      {consumeChoice && (
+      {stockChoice && (
         <Modal
           statusBarTranslucent
           animationType="slide"
-          onRequestClose={() => { if (!disabled) setConsumeChoice(null); }}
+          onRequestClose={() => { if (!disabled) setStockChoice(null); }}
         >
           <SafeAreaView style={s.screen}>
             <ScrollView contentContainerStyle={s.content}>
               <View style={s.row}>
                 <Text accessibilityRole="header" style={[s.heading, s.grow]}>
-                  Qual foi a embalagem consumida?
+                  {stockChoice.delta > 0
+                    ? 'Qual foi a embalagem comprada?'
+                    : 'Qual foi a embalagem consumida?'}
                 </Text>
-                <Tool icon="close" label="Cancelar" disabled={disabled} onPress={() => setConsumeChoice(null)} />
+                <Tool icon="close" label="Cancelar" disabled={disabled} onPress={() => setStockChoice(null)} />
               </View>
-              <Text style={s.body}>{consumeChoice.item.name} · Consumir {decimal(consumeChoice.amount)} un</Text>
-              {consumeChoice.products.map((product) => (
+              <Text style={s.body}>
+                {stockChoice.item.name} · {stockChoice.delta > 0 ? 'Acrescentar' : 'Consumir'}{' '}
+                {decimal(Math.abs(stockChoice.delta))} un
+              </Text>
+              {stockChoice.products.map((product) => (
                 <Pressable
                   key={product.barcode}
                   accessibilityRole="button"
@@ -700,7 +713,7 @@ export function Inventory({
                   onPress={() => void chooseProduct(product)}
                   style={({ pressed }) => [s.row, s.line, pressed && s.faded]}
                 >
-                  <ItemIcon autoLoad name={consumeChoice.item.name} barcodes={[product.barcode]} />
+                  <ItemIcon autoLoad name={stockChoice.item.name} barcodes={[product.barcode]} />
                   <View style={s.grow}>
                     <Text style={s.name}>{product.brand || product.name || 'Embalagem'}</Text>
                     <Text style={s.small}>{[product.name, product.size, product.barcode].filter(Boolean).join(' · ')}</Text>
@@ -709,8 +722,8 @@ export function Inventory({
                   <Icon name="chevron-right" color={c.primary} size={22} />
                 </Pressable>
               ))}
-              {decrementing && <ActivityIndicator color={c.primary} />}
-              <Button secondary label="Cancelar" disabled={disabled} onPress={() => setConsumeChoice(null)} />
+              {adjustingStock && <ActivityIndicator color={c.primary} />}
+              <Button secondary label="Cancelar" disabled={disabled} onPress={() => setStockChoice(null)} />
             </ScrollView>
           </SafeAreaView>
         </Modal>
@@ -718,7 +731,7 @@ export function Inventory({
       {editor && (
         <ItemEditor
           {...actions}
-          adjust={(item, delta) => delta < 0 ? consume(item, -delta) : actions.adjust(item, delta)}
+          adjust={adjustStock}
           remove={archive}
           act={act}
           items={items}
