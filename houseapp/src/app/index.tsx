@@ -1,6 +1,7 @@
+import mark from '../../lab.png';
 import { router, useFocusEffect } from 'expo-router';
 import { useState, useCallback } from 'react';
-import { Text, Pressable, ScrollView, View } from 'react-native';
+import { Image, Text, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import {
@@ -51,7 +52,7 @@ export default function Home() {
             gap: 12,
           }}
         >
-          <Icon name="home-heart" size={40} color="#88efd4" />
+          <Image source={mark} style={{width:80,height:80,borderRadius:18,marginLeft:-12}}/>
           <Text style={{ color: '#fff', fontWeight: '700', fontSize: 29 }}>
             A Minha Casa
           </Text>

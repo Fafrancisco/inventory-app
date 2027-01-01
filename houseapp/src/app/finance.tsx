@@ -1,3 +1,4 @@
+import { record } from '../lab';
 import { useCallback, useRef, useState } from 'react';
 import { AppState, Text, View } from 'react-native';
 import { useFocusEffect, useIsFocused } from 'expo-router';
@@ -63,6 +64,7 @@ function Protected() {
     if (id !== attempt.current) return;
     setBusy(false);
     setOpen(ok);
+    record(ok ? 'Finanças desbloqueadas' : 'Desbloqueio recusado ou cancelado');
     if (!ok)
       setError(
         'Acesso bloqueado. Verifica a segurança do dispositivo e tenta novamente.',

@@ -14,7 +14,7 @@ assert.equal(config.android.package, 'pt.fafrancisco.houseapp.lab');
 assert.notEqual(live.android.package, config.android.package);
 assert.equal(config.scheme, 'houseapp-lab');
 assert.notEqual(live.scheme, config.scheme);
-assert.deepEqual(config.updates, { enabled: false });
+assert.deepEqual(config.updates, { enabled: false, checkAutomatically: 'NEVER' });
 assert.equal(config.android.allowBackup, false);
 assert(!config.extra && !existsSync('eas.json'));
 for (const k of Object.keys(process.env)) {

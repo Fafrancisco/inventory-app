@@ -25,3 +25,64 @@ jobs:
       - run: node_modules/.bin/expo export --platform android --max-workers 2
         env:
           EXPO_OFFLINE: '1'
+  lab-apk:
+    if: github.head_ref == 'feature/houseapp-phase1-isolated-20270101' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: houseapp
+    env:
+      CI: '1'
+      EXPO_NO_DOTENV: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: houseapp/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci --ignore-scripts && npm run prepare && npm run typecheck
+      - run: node_modules/.bin/expo prebuild --platform android --no-install
+      - name: Assemble isolated ARM64 test package
+        run: |
+          cd android
+          grep -Fq "applicationId 'pt.fafrancisco.houseapp.lab'" app/build.gradle
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a -Pandroid.enableMinifyInReleaseBuilds=false --max-workers=3 --no-daemon
+        env:
+          NODE_ENV: production
+      - name: Sign with a one-build LAB key and verify the actual APK
+        run: |
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
+          export STOREPASS=$(openssl rand -hex 32)
+          keytool -genkeypair -keystore "$RUNNER_TEMP/lab.p12" -storepass:env STOREPASS -alias lab -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=A Minha Casa LAB"
+          out=A-Minha-Casa-LAB-0.1.1.apk
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/lab.p12" --ks-pass env:STOREPASS --out "$out" android/app/build/outputs/apk/release/app-release.apk
+          rm "$RUNNER_TEMP/lab.p12"
+          "$tools/apksigner" verify --verbose --print-certs "$out"
+          "$tools/zipalign" -c -P 16 4 "$out"
+          "$tools/aapt" dump badging "$out" > /tmp/lab-app
+          grep -E "^package: name='pt.fafrancisco.houseapp.lab' versionCode='2' versionName='0.1.1'" /tmp/lab-app
+          grep "^native-code: 'arm64-v8a'" /tmp/lab-app
+          if grep -q application-debuggable /tmp/lab-app; then exit 1; fi
+          "$tools/aapt" dump xmltree "$out" AndroidManifest.xml > /tmp/lab-xml
+          grep -A1 'expo.modules.updates.ENABLED' /tmp/lab-xml | grep -E 'value.*0x0$'
+          grep -E 'allowBackup.*0x0$' /tmp/lab-xml
+          unzip -p "$out" assets/index.android.bundle > /tmp/lab-js
+          test -s /tmp/lab-js
+          sha256sum "$out" | tee "$out.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: A-Minha-Casa-LAB
+          path: houseapp/A-Minha-Casa-LAB-0.1.1.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

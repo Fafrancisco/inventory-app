@@ -2,15 +2,42 @@
   "expo": {
     "name": "A Minha Casa · LAB",
     "slug": "houseapp-isolated-lab",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "scheme": "houseapp-lab",
-    "platforms": ["android"],
+    "platforms": [
+      "android"
+    ],
     "android": {
       "package": "pt.fafrancisco.houseapp.lab",
       "allowBackup": false,
-      "adaptiveIcon": {"backgroundColor": "#0F4C5C"}
+      "adaptiveIcon": {
+        "backgroundColor": "#0F4C5C",
+        "foregroundImage": "./lab.png"
+      },
+      "versionCode": 2,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.RECORD_AUDIO"
+      ]
     },
-    "updates": {"enabled": false},
-    "plugins": ["expo-router", "expo-local-authentication", "expo-secure-store", "expo-sqlite", ["expo-camera", {"recordAudioAndroid": false}]]
+    "updates": {
+      "enabled": false,
+      "checkAutomatically": "NEVER"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-local-authentication",
+      "expo-secure-store",
+      "expo-sqlite",
+      [
+        "expo-camera",
+        {
+          "recordAudioAndroid": false
+        }
+      ]
+    ],
+    "icon": "./lab.png"
   }
 }
