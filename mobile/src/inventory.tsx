@@ -18,9 +18,12 @@ import {
 import { locationKey, places } from './places';
 import { HouseLocations } from './house-locations';
 import { ItemIcon } from './item-icon';
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  Modal,
+  ScrollView,
   FlatList,
   Keyboard,
   Pressable,
@@ -35,6 +38,8 @@ import { Item, needsShopping, searchItems } from './domain';
 import { ItemEditor, Editor, Operations, decimal } from './item-editor';
 import { Button, Icon, Pantry, Tool } from './ui';
 import { s, theme as c } from './theme';
+import { planStockConsumption } from './stock-consumption';
+import type { ProductStock } from './product-stock';
 
 const tabs = [
   ['Inventário', 'archive-outline'],
@@ -63,7 +68,7 @@ export function Inventory({
   settings,
   addLocation,
   notice,
-  disabled,
+  disabled: parentDisabled,
   loading = false,
   message,
   refresh,
@@ -100,6 +105,73 @@ export function Inventory({
   const [tab, setTab] = useState(0);
   const [query, setQuery] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [decrementing, setDecrementing] = useState(false);
+  const [consumeChoice, setConsumeChoice] = useState<{
+    item: Item;
+    amount: number;
+    products: ProductStock[];
+  } | null>(null);
+  const decrementInFlight = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const disabled = parentDisabled || decrementing;
+
+  async function consume(item: Item, amount: number): Promise<boolean> {
+    if (parentDisabled || decrementInFlight.current || consumeChoice) return false;
+    decrementInFlight.current = true;
+    setDecrementing(true);
+    try {
+      if (item.unit !== 'un' || !actions.loadProducts || !actions.adjustProduct)
+        return await actions.adjust(item, -amount);
+      const products = await actions.loadProducts(item);
+      if (!mounted.current) return false;
+      const decision = planStockConsumption(item, products, amount);
+      switch (decision.kind) {
+        case 'generic':
+          return await actions.adjust(item, -amount);
+        case 'product':
+          return await actions.adjustProduct(item, decision.product.barcode, -amount);
+        case 'choose':
+          setEditor(null);
+          setConsumeChoice({ item, amount, products: decision.products });
+          break;
+        case 'detail':
+          Alert.alert('Escolhe as embalagens', 'Abre o detalhe do artigo para indicar as embalagens consumidas individualmente.');
+          break;
+        case 'refresh':
+          Alert.alert('Verifica o stock', 'Atualiza os dados antes de repetir o ajuste.');
+          break;
+      }
+    } catch {
+      if (mounted.current)
+        Alert.alert('Não foi possível ajustar o stock', 'Verifica a ligação e atualiza os dados antes de repetir.');
+    } finally {
+      decrementInFlight.current = false;
+      if (mounted.current) setDecrementing(false);
+    }
+    return false;
+  }
+
+  async function chooseProduct(product: ProductStock) {
+    if (!consumeChoice || parentDisabled || decrementInFlight.current || !actions.adjustProduct) return;
+    decrementInFlight.current = true;
+    setDecrementing(true);
+    try {
+      await actions.adjustProduct(consumeChoice.item, product.barcode, -consumeChoice.amount);
+    } catch {
+      if (mounted.current)
+        Alert.alert('Não foi possível ajustar o stock', 'Atualiza os dados antes de repetir.');
+    } finally {
+      decrementInFlight.current = false;
+      if (mounted.current) {
+        setDecrementing(false);
+        setConsumeChoice(null);
+      }
+    }
+  }
   const { width, fontScale } = useWindowDimensions();
   const shopping = tab === 1,
     home = tab === 2;
@@ -337,7 +409,7 @@ export function Inventory({
                 icon="minus"
                 disabled={disabled || item.quantity === 0}
                 onPress={() =>
-                  void actions.adjust(item, -Math.min(1, item.quantity))
+                  void consume(item, Math.min(1, item.quantity))
                 }
               />
               <Pressable
@@ -605,9 +677,48 @@ export function Inventory({
           </Pressable>
         ))}
       </View>
+      {consumeChoice && (
+        <Modal
+          statusBarTranslucent
+          animationType="slide"
+          onRequestClose={() => { if (!disabled) setConsumeChoice(null); }}
+        >
+          <SafeAreaView style={s.screen}>
+            <ScrollView contentContainerStyle={s.content}>
+              <View style={s.row}>
+                <Text accessibilityRole="header" style={[s.heading, s.grow]}>
+                  Qual foi a embalagem consumida?
+                </Text>
+                <Tool icon="close" label="Cancelar" disabled={disabled} onPress={() => setConsumeChoice(null)} />
+              </View>
+              <Text style={s.body}>{consumeChoice.item.name} · Consumir {decimal(consumeChoice.amount)} un</Text>
+              {consumeChoice.products.map((product) => (
+                <Pressable
+                  key={product.barcode}
+                  accessibilityRole="button"
+                  disabled={disabled}
+                  onPress={() => void chooseProduct(product)}
+                  style={({ pressed }) => [s.row, s.line, pressed && s.faded]}
+                >
+                  <ItemIcon autoLoad name={consumeChoice.item.name} barcodes={[product.barcode]} />
+                  <View style={s.grow}>
+                    <Text style={s.name}>{product.brand || product.name || 'Embalagem'}</Text>
+                    <Text style={s.small}>{[product.name, product.size, product.barcode].filter(Boolean).join(' · ')}</Text>
+                    <Text style={s.body}>{product.count} un em stock</Text>
+                  </View>
+                  <Icon name="chevron-right" color={c.primary} size={22} />
+                </Pressable>
+              ))}
+              {decrementing && <ActivityIndicator color={c.primary} />}
+              <Button secondary label="Cancelar" disabled={disabled} onPress={() => setConsumeChoice(null)} />
+            </ScrollView>
+          </SafeAreaView>
+        </Modal>
+      )}
       {editor && (
         <ItemEditor
           {...actions}
+          adjust={(item, delta) => delta < 0 ? consume(item, -delta) : actions.adjust(item, delta)}
           remove={archive}
           act={act}
           items={items}

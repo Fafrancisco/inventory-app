@@ -193,3 +193,17 @@ test('locais guardados sobrevivem à inicialização sem criar artigos', () => {
   );
   assert.equal(db.getFirstSync('select count(*) n from items').n, 0);
 });
+
+import { planStockConsumption } from './stock-consumption.ts';
+test('quick decrement consumes the only scanned package and keeps both stocks consistent', () => {
+  const { db, sql } = setup();
+  addLocalProduct(db, product('111'), item);
+  const current = { ...item, quantity: 1 };
+  assert.throws(() => adjustItem(db, current.id, -1), /Escolhe o produto/);
+  const decision = planStockConsumption(current, listLocalProducts(db, current.id), 1);
+  assert.equal(decision.kind, 'product');
+  changeProductStock(db, current.id, decision.product.barcode, -1);
+  assert.equal(db.getFirstSync('SELECT quantity FROM items WHERE id=?', current.id).quantity, 0);
+  assert.equal(listLocalProducts(db, current.id)[0].count, 0);
+  sql.close();
+});
