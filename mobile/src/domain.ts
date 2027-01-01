@@ -46,3 +46,15 @@ export function searchItems(items: Item[], query: string, shopping: boolean) {
     return terms.every((term) => text.includes(term));
   });
 }
+
+export function shoppingSuggestions(items: Item[], query: string) {
+  return searchItems(
+    items.filter((item) => !item.archived_at && !item.planned),
+    query,
+    false,
+  ).sort(
+    (a, b) =>
+      a.name.localeCompare(b.name, 'pt') ||
+      a.location.localeCompare(b.location, 'pt'),
+  );
+}
