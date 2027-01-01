@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
@@ -11,54 +11,147 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Item } from './domain';
 import { normalize, type Act, type Action } from './workflows';
+import {
+  captureInventorySwipe,
+  completeInventorySwipe,
+  inventorySwipeOffset,
+  type InventorySwipeDirection,
+} from './inventory-swipe';
 import { LocationField, suggestLocation } from './location';
 import { Button, Tool, Field, Icon } from './ui';
 import { s, theme as c } from './theme';
 import { ItemIcon } from './item-icon';
 
-export function SwipeArchive({
+export function SwipeActions({
   children,
   archive,
+  addToShopping,
+  alreadyInShopping = false,
+  disabled = false,
 }: {
   children: React.ReactNode;
   archive?: () => void;
+  addToShopping?: () => void;
+  alreadyInShopping?: boolean;
+  disabled?: boolean;
 }) {
   const [x] = useState(() => new Animated.Value(0));
-  if (!archive) return <>{children}</>;
-  const reset = () =>
-    Animated.spring(x, { toValue: 0, useNativeDriver: true }).start();
-  const pan = PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (_, g) =>
-      g.dx < -18 && -g.dx > Math.abs(g.dy) * 2,
-    onPanResponderMove: (_, g) => x.setValue(Math.max(-144, Math.min(0, g.dx))),
-    onPanResponderRelease: (_, g) => {
-      reset();
-      if (g.dx < -96) archive();
-    },
-    onPanResponderTerminate: reset,
-  });
+  const direction = useRef<InventorySwipeDirection | null>(null);
+  const active = useRef(false);
+  const cancelled = useRef(false);
+  const latest = useRef({ archive, addToShopping, alreadyInShopping, disabled });
+  latest.current = { archive, addToShopping, alreadyInShopping, disabled };
+  const pan = useMemo(() => {
+    const reset = () => {
+      active.current = false;
+      direction.current = null;
+      cancelled.current = false;
+      Animated.spring(x, { toValue: 0, useNativeDriver: true }).start();
+    };
+    return PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, g) => {
+        const current = latest.current;
+        if (active.current || current.disabled) return false;
+        direction.current = captureInventorySwipe(g, {
+          shopping: !!current.addToShopping || current.alreadyInShopping,
+          archive: !!current.archive,
+        });
+        return direction.current !== null;
+      },
+      onPanResponderGrant: () => {
+        active.current = true;
+        cancelled.current = false;
+        x.stopAnimation();
+        x.setValue(0);
+      },
+      onPanResponderStart: (_, g) => {
+        if (g.numberActiveTouches > 1) cancelled.current = true;
+      },
+      onPanResponderMove: (_, g) => {
+        if (g.numberActiveTouches > 1) cancelled.current = true;
+        if (latest.current.disabled || cancelled.current) x.setValue(0);
+        else if (direction.current)
+          x.setValue(inventorySwipeOffset(direction.current, g.dx));
+      },
+      onPanResponderRelease: (_, g) => {
+        const current = latest.current;
+        const action = completeInventorySwipe(
+          direction.current,
+          g,
+          cancelled.current || current.disabled,
+        );
+        reset();
+        if (action === 'shopping') current.addToShopping?.();
+        if (action === 'archive') current.archive?.();
+      },
+      onPanResponderTerminate: reset,
+      onPanResponderReject: reset,
+    });
+  }, [x]);
+  if (!archive && !addToShopping && !alreadyInShopping) return <>{children}</>;
   return (
     <View style={{ overflow: 'hidden' }} {...pan.panHandlers}>
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          s.row,
-          {
-            position: 'absolute',
-            right: 6,
-            top: 0,
-            bottom: 0,
-            opacity: x.interpolate({
-              inputRange: [-90, -10],
-              outputRange: [1, 0],
-              extrapolate: 'clamp',
-            }),
-          },
-        ]}
-      >
-        <Icon name="archive-outline" color={c.primary} size={22} />
-        <Text style={s.link}>Arquivar</Text>
-      </Animated.View>
+      {(addToShopping || alreadyInShopping) && (
+        <Animated.View
+          pointerEvents="none"
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          style={[
+            s.row,
+            {
+              position: 'absolute',
+              left: 0,
+              width: 168,
+              top: 0,
+              bottom: 0,
+              gap: 8,
+              paddingHorizontal: 10,
+              borderRadius: 12,
+              backgroundColor: c.highlight,
+              opacity: x.interpolate({
+                inputRange: [10, 90],
+                outputRange: [0, 1],
+                extrapolate: 'clamp',
+              }),
+            },
+          ]}
+        >
+          <Icon
+            name={
+              alreadyInShopping ? 'basket-check-outline' : 'basket-plus-outline'
+            }
+            color={c.primary}
+            size={24}
+          />
+          <Text style={[s.link, { flexShrink: 1 }]}>
+            {alreadyInShopping ? 'Já nas compras' : 'Adicionar às compras'}
+          </Text>
+        </Animated.View>
+      )}
+      {archive && (
+        <Animated.View
+          pointerEvents="none"
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          style={[
+            s.row,
+            {
+              position: 'absolute',
+              right: 6,
+              top: 0,
+              bottom: 0,
+              opacity: x.interpolate({
+                inputRange: [-90, -10],
+                outputRange: [1, 0],
+                extrapolate: 'clamp',
+              }),
+            },
+          ]}
+        >
+          <Icon name="archive-outline" color={c.primary} size={22} />
+          <Text style={s.link}>Arquivar</Text>
+        </Animated.View>
+      )}
       <Animated.View
         style={{ backgroundColor: c.surface, transform: [{ translateX: x }] }}
       >
