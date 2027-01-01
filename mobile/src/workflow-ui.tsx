@@ -2,14 +2,16 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
+  Keyboard,
   Modal,
   PanResponder,
+  Pressable,
   ScrollView,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { Item } from './domain';
+import { shoppingSuggestions, type Item } from './domain';
 import { normalize, type Act, type Action } from './workflows';
 import {
   captureInventorySwipe,
@@ -165,6 +167,7 @@ export function WorkPanel({
   panel,
   items,
   archived,
+  shoppingRows,
   act,
   close,
   disabled,
@@ -173,6 +176,7 @@ export function WorkPanel({
   panel: Panel;
   items: Item[];
   archived: Item[];
+  shoppingRows: Item[];
   act: Act;
   close: () => void;
   disabled: boolean;
@@ -181,6 +185,16 @@ export function WorkPanel({
   const [saving, setSaving] = useState(false);
   const [name, setName] = useState('');
   const [place, setPlace] = useState<string | null>(null);
+  const [chosenArticle, setChosenArticle] = useState<string | null>(null);
+  const suggestions = useMemo(
+    () => (panel === 'plan' ? shoppingSuggestions(items, name) : []),
+    [items, name, panel],
+  );
+  const shoppingNames = useMemo(
+    () => new Set(shoppingRows.map((item) => normalize(item.name))),
+    [shoppingRows],
+  );
+  const alreadyShopping = shoppingNames.has(normalize(name));
   const [qty, setQty] = useState('1');
   const [selected, select] = useState('');
   const location = place ?? suggestLocation(items, name);
@@ -281,8 +295,82 @@ export function WorkPanel({
                 autoFocus
                 maxLength={150}
                 value={name}
-                onChangeText={setName}
+                onChangeText={(text) => {
+                  setName(text);
+                  if (chosenArticle !== null) {
+                    setChosenArticle(null);
+                    setPlace(null);
+                  }
+                }}
               />
+              {chosenArticle === null && (suggestions.length > 0 || !!name.trim()) && (
+                <View style={s.stack}>
+                  {suggestions.length > 0 ? (
+                    <>
+                      <Text style={s.label}>
+                        Artigos existentes ({suggestions.length})
+                      </Text>
+                      <ScrollView
+                        style={{ maxHeight: 208 }}
+                        nestedScrollEnabled
+                        keyboardShouldPersistTaps="handled"
+                      >
+                        {suggestions.map((item) => {
+                          const inShopping = shoppingNames.has(
+                            normalize(item.name),
+                          );
+                          return (
+                            <Pressable
+                              key={item.id}
+                              accessibilityRole="button"
+                              accessibilityLabel={
+                                item.name + ' · ' + (item.location || 'Sem local') +
+                                (inShopping ? ' · Já nas compras' : '')
+                              }
+                              accessibilityState={{
+                                disabled: inShopping || saving || disabled,
+                              }}
+                              disabled={inShopping || saving || disabled}
+                              onPress={() => {
+                                setName(item.name);
+                                setPlace(item.location.trim() || null);
+                                setChosenArticle(item.id);
+                                Keyboard.dismiss();
+                              }}
+                              style={({ pressed }) => [
+                                s.row,
+                                s.line,
+                                { paddingVertical: 6 },
+                                pressed && s.faded,
+                              ]}
+                            >
+                              <ItemIcon name={item.name} barcodes={item.barcodes} />
+                              <View style={s.grow}>
+                                <Text style={s.name}>{item.name}</Text>
+                                <Text style={s.small}>
+                                  {item.location || 'Sem local'} · {item.quantity} {item.unit}
+                                </Text>
+                              </View>
+                              {inShopping ? (
+                                <Text style={[s.small, { color: c.primary }]}>Já nas compras</Text>
+                              ) : (
+                                <Icon name="chevron-right" size={22} color={c.primary} />
+                              )}
+                            </Pressable>
+                          );
+                        })}
+                      </ScrollView>
+                    </>
+                  ) : !!name.trim() && (
+                    <Text style={s.small}>
+                      Não há artigos correspondentes. Podes adicionar um novo.
+                    </Text>
+                  )}
+                </View>
+              )}
+              {alreadyShopping && (
+                <Text style={s.small}>Este artigo já está na lista de compras.</Text>
+              )}
               <LocationField
                 items={items}
                 value={location}
@@ -294,7 +382,10 @@ export function WorkPanel({
               </Text>
               <Button
                 label="Adicionar à lista"
-                disabled={disabled || !name.trim() || !location.trim()}
+                disabled={
+                  saving || disabled || alreadyShopping ||
+                  !name.trim() || !location.trim()
+                }
                 onPress={() =>
                   void run({
                     type: 'plan',
