@@ -649,6 +649,7 @@ export function Inventory({
           panel={panel}
           items={items}
           archived={archived}
+          shoppingRows={shoppingRows}
           act={act}
           disabled={disabled}
           message={message}

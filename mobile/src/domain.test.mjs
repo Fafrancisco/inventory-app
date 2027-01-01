@@ -6,6 +6,7 @@ import {
   needsShopping,
   parseQuantity,
   quantityAfterChange,
+  shoppingSuggestions,
 } from './domain.ts';
 
 test('compras inclui o mínimo e exclui quantidades acima', () => {
@@ -77,4 +78,21 @@ test('por defeito só entra nas compras quando o stock chega a zero', () => {
     false,
   );
   assert.equal(needsShopping({ quantity: 0, minimum: DEFAULT_MINIMUM }), true);
+});
+
+test('sugestões de compras pesquisam todos os artigos ativos, com ou sem stock', () => {
+  const base = { quantity: 3, minimum: 0, unit: 'un', location: 'Despensa' };
+  const items = [
+    { ...base, id: '1', name: 'Açúcar amarelo' },
+    { ...base, id: '2', name: 'Açúcar branco', quantity: 0 },
+    { ...base, id: '3', name: 'Iogurte', location: 'Frigorífico' },
+    { ...base, id: '4', name: 'Açúcar em pó', archived_at: '2027-01-01' },
+    { ...base, id: '5', name: 'Açúcar mascavado', planned: true },
+  ];
+  assert.deepEqual(shoppingSuggestions(items, '').map(i => i.id), ['1', '2', '3']);
+  assert.deepEqual(shoppingSuggestions(items, 'ACUC').map(i => i.id), ['1', '2']);
+  assert.deepEqual(shoppingSuggestions(items, 'acucar ama').map(i => i.id), ['1']);
+  assert.deepEqual(shoppingSuggestions(items, 'frigorifico').map(i => i.id), ['3']);
+  assert.deepEqual(shoppingSuggestions(items, 'acucar mascavado'), []);
+  assert.equal(items[0].quantity, 3);
 });
