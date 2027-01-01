@@ -52,7 +52,10 @@ export default function Home() {
             gap: 12,
           }}
         >
-          <Image source={mark} style={{width:80,height:80,borderRadius:18,marginLeft:-12}}/>
+          <Image
+            source={mark}
+            style={{ width: 80, height: 80, borderRadius: 18, marginLeft: -12 }}
+          />
           <Text style={{ color: '#fff', fontWeight: '700', fontSize: 29 }}>
             A Minha Casa
           </Text>

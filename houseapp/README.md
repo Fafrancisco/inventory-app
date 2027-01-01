@@ -33,3 +33,12 @@ O ensaio em db/backup.mjs usa uma chave independente de 32 bytes entregue pelo o
 2. Confirmar acesso aos pacotes privados @fafrancisco e validar a integração dos módulos compatíveis. Não copiar o código da framework.
 3. Criar uma instalação Android isolada e validar em dispositivo. Verificar que o utilizador consegue alternar entre as duas aplicações sem partilhar dados, sessões ou atualizações. Validar scanner, pesquisa de compras, quantidades, múltiplas marcas e bloqueio. Não usar os segredos, o canal ou o fluxo de publicação da aplicação em produção.
 4. Manter o PR em rascunho até concluir os ensaios e esclarecer a verificação Vercel pendente na base. Para descartar o laboratório basta fechar o PR sem merge. Não são necessárias reposições de dados.
+
+## Piloto Android LAB 0.1.1
+
+A versão instalável destina-se a Android ARM64. O job lab-apk compila apenas o ramo de laboratório do repositório, com um certificado temporário exclusivo, sem chaves nem dados de produção. Uma compilação posterior com outra assinatura requer desinstalar exclusivamente a versão LAB, perdendo os dados de teste e cópias locais do LAB.
+
+- Mais → Carregar artigos de exemplo cria cinco artigos e um pedido de compra manual. Repetir a carga inicial não duplica os artigos.
+- Mais → Guardar cópia local pede a autenticação do dispositivo. A cópia da base SQLite fica protegida com AES-GCM e a chave guardada no SecureStore do LAB. Só existe uma cópia por instalação. Restaurar substitui os dados locais de compras e inventário, mantendo o registo de atividade separado.
+- Finanças não contém contas reais. Confirmar o bloqueio ao mudar de separador, após 120 segundos sem atividade e ao sair da aplicação. Em Mais, verificar os últimos eventos locais.
+- O ensaio PGlite continua independente. Não há servidor Supabase, Google OAuth ou sincronização neste APK.

@@ -50,7 +50,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      - run: npm ci --ignore-scripts && npm run prepare && npm run typecheck
+      - run: npm ci --ignore-scripts && npm run prepare && npm run typecheck && EXPO_OFFLINE=1 node_modules/.bin/expo install --check
       - run: node_modules/.bin/expo prebuild --platform android --no-install
       - name: Assemble isolated ARM64 test package
         run: |

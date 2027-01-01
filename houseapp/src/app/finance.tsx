@@ -100,7 +100,7 @@ function Protected() {
     </SafeAreaView>
   );
 }
-export default function Finance(){
+export default function Finance() {
   const active = useIsFocused();
   return active ? <Protected /> : null;
 }
