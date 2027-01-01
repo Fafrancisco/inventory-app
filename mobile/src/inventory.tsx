@@ -51,6 +51,8 @@ type Props = Operations & {
   act: Act;
   house: string;
   settings: React.ReactNode;
+  section?: 0 | 1 | 2;
+  navigate?: (tab: number) => void;
   addLocation: (name: string) => Promise<boolean>;
   notice?: React.ReactNode;
   disabled: boolean;
@@ -66,6 +68,8 @@ export function Inventory({
   act,
   house,
   settings,
+  section,
+  navigate,
   addLocation,
   notice,
   disabled: parentDisabled,
@@ -102,7 +106,9 @@ export function Inventory({
       shoppingInFlight.current = false;
     }
   }
-  const [tab, setTab] = useState(0);
+  const [internalTab, setInternalTab] = useState(0);
+  const tab = section ?? internalTab;
+  const setTab = navigate ?? setInternalTab;
   const [query, setQuery] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
   const [adjustingStock, setAdjustingStock] = useState(false);
@@ -656,7 +662,7 @@ export function Inventory({
           close={() => setPanel(null)}
         />
       )}
-      <View style={v.nav}>
+      {section === undefined && <View style={v.nav}>
         {tabs.map(([label, icon], i) => (
           <Pressable
             key={label}
@@ -685,7 +691,7 @@ export function Inventory({
             </Text>
           </Pressable>
         ))}
-      </View>
+      </View>}
       {stockChoice && (
         <Modal
           statusBarTranslucent

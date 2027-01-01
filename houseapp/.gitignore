@@ -1,0 +1,9 @@
+node_modules/
+src/inventory/
+.expo/
+dist/
+.env*
+android/
+ios/
+*.apk
+*.jks

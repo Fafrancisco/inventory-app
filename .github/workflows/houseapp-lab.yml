@@ -1,0 +1,27 @@
+name: HouseApp isolated lab
+on:
+  pull_request:
+    paths: ['houseapp/**', 'mobile/**', '.github/workflows/houseapp-lab.yml']
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: houseapp
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: houseapp/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: node_modules/.bin/expo export --platform android --max-workers 2
+        env:
+          EXPO_OFFLINE: '1'

@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "A Minha Casa · LAB",
+    "slug": "houseapp-isolated-lab",
+    "version": "0.1.0",
+    "scheme": "houseapp-lab",
+    "platforms": ["android"],
+    "android": {
+      "package": "pt.fafrancisco.houseapp.lab",
+      "allowBackup": false,
+      "adaptiveIcon": {"backgroundColor": "#0F4C5C"}
+    },
+    "updates": {"enabled": false},
+    "plugins": ["expo-router", "expo-local-authentication", "expo-secure-store", "expo-sqlite", ["expo-camera", {"recordAudioAndroid": false}]]
+  }
+}
