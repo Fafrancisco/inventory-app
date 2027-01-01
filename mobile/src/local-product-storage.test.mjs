@@ -207,3 +207,19 @@ test('quick decrement consumes the only scanned package and keeps both stocks co
   assert.equal(listLocalProducts(db, current.id)[0].count, 0);
   sql.close();
 });
+
+import { planStockAddition } from './stock-consumption.ts';
+test('restock selects a zero-stock barcode then increases the article and package totals together', () => {
+  const { db, sql } = setup();
+  addLocalProduct(db, product('111'), item);
+  addLocalProduct(db, product('222'), null);
+  changeProductStock(db, item.id, '111', -1);
+  changeProductStock(db, item.id, '222', -1);
+  const choice = planStockAddition(item, listLocalProducts(db, item.id), 1);
+  assert.equal(choice.kind, 'choose');
+  assert.equal(choice.products.length, 2);
+  changeProductStock(db, item.id, choice.products[1].barcode, 1);
+  assert.equal(db.getFirstSync('SELECT quantity FROM items WHERE id=?', item.id).quantity, 1);
+  assert.deepEqual(listLocalProducts(db, item.id).map((p) => p.count), [0, 1]);
+  sql.close();
+});
