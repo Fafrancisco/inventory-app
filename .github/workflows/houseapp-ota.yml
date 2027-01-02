@@ -40,7 +40,7 @@ jobs:
           const c=require(process.env.RUNNER_TEMP+'/expo-lab.json');
           const uuid='a7df1392-07ad-4e3f-a712-7070cd78f495';
           if(c.extra.eas.projectId!==uuid || c.updates.url!=='https://u.expo.dev/'+uuid ||
-             c.updates.requestHeaders['expo-channel-name']!=='lab' || c.runtimeVersion!=='house-lab-013' ||
+             c.updates.requestHeaders['expo-channel-name']!=='lab' || c.runtimeVersion!=='house-lab-014' ||
              c.android.package!=='pt.fafrancisco.houseapp.lab') throw Error('Refusing OTA outside LAB');
           JS
       - name: Publish Android update to Free LAB only

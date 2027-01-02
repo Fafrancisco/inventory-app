@@ -20,7 +20,7 @@ assert.equal(
   'a7df1392-07ad-4e3f-a712-7070cd78f495',
 );
 assert.notEqual(live.extra?.eas?.projectId, config.extra.eas.projectId);
-assert.equal(config.runtimeVersion, 'house-lab-013');
+assert.equal(config.runtimeVersion, 'house-lab-014');
 assert.deepEqual(config.updates, {
   enabled: true,
   checkAutomatically: 'ON_LOAD',

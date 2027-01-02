@@ -10,7 +10,7 @@ export function LabUpdates() {
   const enabled =
     Updates.isEnabled &&
     Updates.channel === 'lab' &&
-    Updates.runtimeVersion === 'house-lab-013';
+    Updates.runtimeVersion === 'house-lab-014';
   async function check() {
     if (busy || !enabled) return;
     setBusy(true);

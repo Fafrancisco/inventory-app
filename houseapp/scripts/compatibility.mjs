@@ -31,8 +31,15 @@ export function checkAndroid(config, lock) {
   const hash = createHash('sha256')
     .update(JSON.stringify(native))
     .digest('hex');
-  const current = deriveAndroidIdentity(config, { hash }, baseline);
+  const expected = {
+    ...baseline,
+    runtimeVersion: 'house-lab-014',
+    appVersion: '0.1.4',
+  };
+  assert.equal(config.android.versionCode, 5);
+  assert.ok(config.plugins.includes('./native/withDeviceKeys.js'));
+  const current = deriveAndroidIdentity(config, { hash }, expected);
   for (const k of Object.keys(current))
-    assert.equal(current[k], baseline[k], 'Incompatible LAB ' + k);
+    assert.equal(current[k], expected[k], 'Incompatible LAB ' + k);
   return current;
 }

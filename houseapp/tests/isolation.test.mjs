@@ -28,7 +28,7 @@ test('reject inherited endpoints and keep production adapters out of LAB', () =>
     app.updates.url,
     'https://u.expo.dev/a7df1392-07ad-4e3f-a712-7070cd78f495',
   );
-  assert.equal(app.runtimeVersion, 'house-lab-013');
+  assert.equal(app.runtimeVersion, 'house-lab-014');
 });
 
 import validate from '../app.config.js';

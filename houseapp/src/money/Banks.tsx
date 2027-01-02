@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Linking, Text, View, Switch } from 'react-native';
-import * as Crypto from 'expo-crypto';
+import { Alert, Linking, Text, View } from 'react-native';
+import { identity, eraseKey, sendSigned, type Security } from './device';
+import { DevicePanel } from './DevicePanel';
 import * as SecureStore from 'expo-secure-store';
 import { secureStorage } from '@fafrancisco/auth-expo';
-import { createHttpClient } from '@fafrancisco/http';
-import { singleFlight } from '@fafrancisco/core';
+
 import { UI, Button } from '../controls';
 import { s, theme as c } from '../inventory/theme';
 import { currentWorkspace } from '../google';
 import {
   institutions,
   bankURL,
-  validOrigin,
   demoPanel,
   type Bank,
   type Panel,
@@ -19,6 +18,14 @@ import {
 } from './ais';
 const device = secureStorage(SecureStore);
 const messages: Record<string, string> = {
+  device:
+    'Assinatura não concluída. Usa Android 11 ou superior com biometria forte. Se alteraste a biometria, remove a chave local e volta a registar.',
+  pending:
+    'Pedido enviado. Aprova no dispositivo principal e volta a verificar o acesso dentro de 10 minutos.',
+  limited: 'Demasiadas tentativas. Aguarda alguns minutos.',
+  factor:
+    'Código inválido, expirado ou já usado. Confirma o relógio e aguarda um código novo.',
+  locked: 'Consultas bloqueadas. Verifica o acesso no dispositivo principal.',
   access:
     'Acesso não confirmado. Verifica a autorização no banco e a configuração pessoal.',
   config:
@@ -43,18 +50,6 @@ const money = (a: { minor: number; currency: string }) =>
     style: 'currency',
     currency: a.currency,
   }).format(a.minor / 100);
-const keyFor = singleFlight(async (key: string) => {
-  const prior = await device.read(key);
-  if (prior) return prior;
-  const value = Array.from(Crypto.getRandomBytes(32), (v) =>
-    v.toString(16).padStart(2, '0'),
-  ).join('');
-  await device.write(key, value);
-  return value;
-});
-type Setup = { origin: string; auto: boolean };
-const guide =
-  'https://github.com/Fafrancisco/inventory-app/blob/feature/houseapp-phase1-isolated-20270101/houseapp/banking/README.md';
 function decode(raw: unknown) {
   const r = raw as Panel & { problem?: string; link?: string };
   if (r.problem && Object.hasOwn(messages, r.problem))
@@ -105,56 +100,77 @@ export function Banks({ uid }: { uid: string }) {
   const demo = uid === 'demo';
   const [preview, show] = useState(demo),
     [panel, setPanel] = useState<Panel | null>(null),
-    [setup, save] = useState<Setup | null>(null);
-  const [origin, edit] = useState(''),
-    [fingerprint, setHash] = useState(''),
+    [security, secure] = useState<Security | null>(null);
+  const setup = security && !security.locked;
+  const [fingerprint, setHash] = useState(''),
     [message, say] = useState(''),
     [busy, wait] = useState(false),
     [selected, select] = useState<Bank | null>(null);
   const [clock, now] = useState(Date.now);
-  const scope = 'house.lab.ais.v1.' + uid;
   const task = useRef(new AbortController());
   const working = useRef(false);
-  const configured = useRef<Setup | null>(null);
-  const data = useRef<Panel | null>(null);
-  const refresh = useRef<() => void>(() => {});
   const alive = () =>
     !task.current.signal.aborted && currentWorkspace()?.scope.userId === uid;
-  async function request(cfg: Setup, action: Action, bank?: Bank) {
-    const domain = validOrigin(cfg.origin);
-    const secret = await keyFor(scope + '.' + domain.slice(8));
-    if (!alive()) throw Error();
-    const client = createHttpClient({
-      origin: domain,
-      timeoutMs: 55000,
-      requireAccessToken: true,
-      getAccessToken: async () => (alive() ? secret : null),
-    });
-    const result = await client.request({
-      path: '/v1',
-      method: 'POST',
-      body: { action, bank },
-      decode,
-      signal: task.current.signal,
-    });
-    if (!alive()) throw Error();
-    if (!result.ok)
-      throw Error(
-        result.error.kind === 'http' && result.error.status === 403
-          ? 'access'
-          : 'provider',
-      );
-    if (result.value.problem) throw Error(result.value.problem);
-    if (result.value.link && action === 'connect') {
-      await Linking.openURL(result.value.link);
+  function clear() {
+    setPanel(null);
+    select(null);
+  }
+  async function request(
+    action: Parameters<typeof sendSigned>[2],
+    args: Parameters<typeof sendSigned>[3],
+  ) {
+    const response = await sendSigned(
+      uid,
+      task.current.signal,
+      action,
+      args,
+      (raw) => {
+        const r = raw as {
+          problem?: string;
+          security?: Security;
+          link?: string;
+        };
+        if (r.problem) return { problem: r.problem };
+        if (
+          !r.security ||
+          !Array.isArray(r.security.devices) ||
+          !Array.isArray(r.security.pending) ||
+          !Array.isArray(r.security.audit)
+        )
+          throw Error();
+        return { security: r.security, value: decode(raw) };
+      },
+    );
+    if (!alive()) return;
+    if (response.problem) throw Error(response.problem);
+    const state = response.security;
+    if (!state || !response.value) throw Error('access');
+    secure(state);
+    setHash(state.id);
+    if (state.locked) {
+      clear();
       return;
     }
-    const p = result.value.panel;
+    if (response.value.link && action === 'connect') {
+      await Linking.openURL(response.value.link);
+      return;
+    }
+    const p = response.value.panel;
     if (!p) throw Error('provider');
-    data.current = p;
-    setPanel(p);
+    setPanel((prev) => ({
+      ...p,
+      links: p.links.map((l) => {
+        const prior = prev?.links.find((b) => b.bank === l.bank);
+        return !l.problem &&
+          !l.accounts.length &&
+          prior &&
+          prior.until === l.until &&
+          prior.updated === l.updated
+          ? { ...l, accounts: prior.accounts }
+          : l;
+      }),
+    }));
     now(Date.now());
-    return p;
   }
   async function run(work: () => Promise<void>) {
     if (!alive() || working.current) return;
@@ -167,9 +183,9 @@ export function Banks({ uid }: { uid: string }) {
       if (alive()) {
         const code = e instanceof Error ? e.message : 'provider';
         say(Object.hasOwn(messages, code) ? messages[code] : messages.provider);
-        if (code === 'access') {
-          data.current = null;
-          setPanel(null);
+        if (['access', 'locked', 'pending'].includes(code)) {
+          secure(null);
+          clear();
         }
       }
     } finally {
@@ -177,50 +193,27 @@ export function Banks({ uid }: { uid: string }) {
       if (alive()) wait(false);
     }
   }
-  async function configure(cfg: Setup) {
-    await device.write(scope, JSON.stringify(cfg));
-    if (alive()) {
-      configured.current = cfg;
-      save(cfg);
-      edit(cfg.origin);
-    }
-  }
-  async function automatic() {
-    const cfg = configured.current;
-    if (!cfg?.auto || preview) return;
-    for (const x of data.current?.links ?? []) {
-      if (!alive() || !configured.current?.auto) return;
-      if (
-        x.until > Date.now() &&
-        Date.now() >= x.next &&
-        Date.now() - x.updated >= 21600000 &&
-        !x.problem
-      )
-        await request(cfg, 'refresh', x.bank);
-    }
-  }
-  refresh.current = () => {
-    if (configured.current?.auto && !preview) void run(automatic);
-  };
   useEffect(() => {
-    if (demo) return;
     const ctrl = new AbortController();
     task.current = ctrl;
-    void run(async () => {
-      const value = await device.read(scope);
-      if (!value || ctrl.signal.aborted) return;
-      const cfg = JSON.parse(value) as Setup;
-      validOrigin(cfg.origin);
-      configured.current = cfg;
-      save(cfg);
-      edit(cfg.origin);
-      await request(cfg, 'status');
-      await automatic();
-    });
-    const timer = setInterval(() => {
-      now(Date.now());
-      refresh.current();
-    }, 60000);
+    if (!demo) {
+      const legacy = 'house.lab.ais.v1.' + uid;
+      void device
+        .read(legacy)
+        .then(async (v) => {
+          if (v) {
+            const cfg = JSON.parse(v);
+            if (
+              typeof cfg.origin === 'string' &&
+              /^https:\/\/[a-z0-9.-]+$/.test(cfg.origin)
+            )
+              await device.remove(legacy + '.' + cfg.origin.slice(8));
+            await device.remove(legacy);
+          }
+        })
+        .catch(() => {});
+    }
+    const timer = setInterval(() => now(Date.now()), 30000);
     return () => {
       clearInterval(timer);
       ctrl.abort();
@@ -247,7 +240,7 @@ export function Banks({ uid }: { uid: string }) {
   const query = (action: Action, bank?: Bank) => {
     if (setup)
       void run(async () => {
-        await request(setup, action, bank);
+        await request(action, { bank });
       });
   };
   return (
@@ -285,134 +278,33 @@ export function Banks({ uid }: { uid: string }) {
       )}
       {!preview && (
         <>
-          {!setup ? (
+          <DevicePanel
+            id={fingerprint}
+            busy={busy}
+            security={security}
+            clear={clear}
+            identify={() =>
+              void run(async () => {
+                const info = await identity(uid);
+                if (alive()) setHash(info.id);
+              })
+            }
+            act={(op, args) => void run(() => request(op, args))}
+          />
+          {setup && (
             <UI.Card>
-              <Text style={s.heading}>Ativar a consulta pessoal</Text>
-              <Text style={s.body}>
-                Usa apenas o teu conector Workers Free e uma aplicação pessoal
-                restrita da Enable Banking. A chave privada fica no conector.
-                Nunca introduzas códigos bancários no LAB.
+              <Text style={s.small}>
+                Os saldos e movimentos ficam apenas neste ecrã. Até quatro
+                consultas por banco em 24 h. Ao voltar do banco, verifica o
+                acesso e atualiza o saldo.
               </Text>
               <Button
                 secondary
-                label="Abrir guia de ativação"
-                onPress={() =>
-                  void Linking.openURL(guide).catch(() =>
-                    say('Não foi possível abrir o guia.'),
-                  )
-                }
-              />
-              <UI.Field
-                label="Endereço do teu conector"
-                placeholder="https://nome.conta.workers.dev"
-                value={origin}
-                autoCapitalize="none"
-                autoCorrect={false}
-                onChangeText={(v) => {
-                  edit(v);
-                  setHash('');
-                }}
-                editable={!busy}
-              />
-              <Button
                 disabled={busy}
-                label="Gerar identificação deste dispositivo"
-                onPress={() =>
-                  void run(async () => {
-                    let url;
-                    try {
-                      url = validOrigin(
-                        origin.trim().toLowerCase().replace(/\/$/, ''),
-                      );
-                    } catch {
-                      say('Usa o endereço HTTPS workers.dev, sem caminhos.');
-                      return;
-                    }
-                    const key = await keyFor(scope + '.' + url.slice(8));
-                    const h = await Crypto.digestStringAsync(
-                      Crypto.CryptoDigestAlgorithm.SHA256,
-                      key,
-                    );
-                    if (alive()) {
-                      edit(url);
-                      setHash(h);
-                    }
-                  })
-                }
+                label="Validar conector e atualizar catálogo"
+                onPress={() => query('catalogue')}
               />
-              {!!fingerprint && (
-                <>
-                  <Text style={s.label}>
-                    PAIR_HASH · Copia para o teu conector
-                  </Text>
-                  <Text selectable style={s.small}>
-                    {fingerprint}
-                  </Text>
-                  <Button
-                    disabled={busy}
-                    label="Validar conector gratuito"
-                    onPress={() =>
-                      Alert.alert(
-                        'Confirmar uso pessoal',
-                        'Confirmas que usas Workers Free, a Enable Banking em modo restrito sem contrato pago e apenas contas próprias?',
-                        [
-                          { text: 'Cancelar' },
-                          {
-                            text: 'Confirmo',
-                            onPress: () =>
-                              void run(async () => {
-                                const cfg = { origin, auto: false };
-                                const p = await request(cfg, 'catalogue');
-                                if (p) await configure(cfg);
-                              }),
-                          },
-                        ],
-                      )
-                    }
-                  />
-                </>
-              )}
             </UI.Card>
-          ) : (
-            <>
-              <UI.Card>
-                <Text style={s.label}>{setup.origin}</Text>
-                <View
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
-                >
-                  <Text style={[s.body, { flex: 1 }]}>
-                    Atualizar após 6 h ao consultar Bancos
-                  </Text>
-                  <Switch
-                    accessibilityLabel="Atualização periódica"
-                    disabled={busy}
-                    value={setup.auto}
-                    onValueChange={(auto) =>
-                      void run(async () => {
-                        await configure({ ...setup, auto });
-                        if (auto) await automatic();
-                      })
-                    }
-                  />
-                </View>
-                <Text style={s.small}>
-                  Máximo de 4 consultas por banco em 24 h. A autorização é feita
-                  no banco. Ao voltar, desbloqueia a app e consulta o estado.
-                </Text>
-                <Button
-                  secondary
-                  label="Consultar estado das ligações"
-                  disabled={busy}
-                  onPress={() => query('status')}
-                />
-                <Button
-                  secondary
-                  label="Atualizar catálogo"
-                  disabled={busy}
-                  onPress={() => query('catalogue')}
-                />
-              </UI.Card>
-            </>
           )}
           {busy && (
             <Text accessibilityLiveRegion="polite" style={s.body}>
@@ -454,7 +346,7 @@ export function Banks({ uid }: { uid: string }) {
                 onPress={() =>
                   Alert.alert(
                     bank,
-                    'Autorizar a leitura de saldos e movimentos de contas próprias até 90 dias? O conector pessoal guarda a última consulta cifrada. Não são enviados dados para o inventário.',
+                    'Autorizar a leitura de saldos e movimentos de contas próprias até 90 dias? Os resultados ficam apenas neste ecrã. Não são enviados dados para o inventário.',
                     [
                       { text: 'Agora não' },
                       {
@@ -569,7 +461,7 @@ export function Banks({ uid }: { uid: string }) {
                         Alert.alert(
                           'Revogar consulta?',
                           bank +
-                            ' · Encerra a sessão de leitura e remove a cópia no conector. A conta no banco permanece inalterada.',
+                            ' · Encerra a sessão de leitura e remove a sessão do conector. A conta no banco permanece inalterada.',
                           [
                             { text: 'Cancelar' },
                             {
@@ -587,28 +479,24 @@ export function Banks({ uid }: { uid: string }) {
           </UI.Card>
         );
       })}
-      {!preview && setup && (
+      {!preview && (
         <Button
           disabled={busy}
           secondary
-          label="Desassociar dispositivo"
+          label="Eliminar chave local"
           onPress={() =>
             Alert.alert(
               'Remover configuração local?',
-              'Revoga primeiro as ligações no banco ou no conector. Esta ação só remove o acesso neste perfil.',
+              'Revoga o dispositivo no principal antes de apagar a chave. Se este for o principal, precisarás do autenticador e do código de recuperação. Os consentimentos bancários continuam ativos.',
               [
                 { text: 'Cancelar' },
                 {
                   text: 'Remover',
                   onPress: () =>
                     void run(async () => {
-                      await device.remove(scope);
-                      await device.remove(scope + '.' + setup.origin.slice(8));
-                      configured.current = null;
-                      data.current = null;
-                      save(null);
-                      setPanel(null);
-                      edit('');
+                      await eraseKey(uid);
+                      secure(null);
+                      clear();
                       setHash('');
                       select(null);
                     }),

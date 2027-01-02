@@ -6,7 +6,7 @@ module.exports = ({ config }) => {
     config.scheme !== 'houseapp-lab' ||
     config.owner !== 'fafrancisco' ||
     config.slug !== 'houseapp-isolated-lab' ||
-    config.runtimeVersion !== 'house-lab-013' ||
+    config.runtimeVersion !== 'house-lab-014' ||
     config.extra?.eas?.projectId !== lab ||
     u?.enabled !== true ||
     u.url !== 'https://u.expo.dev/' + lab ||

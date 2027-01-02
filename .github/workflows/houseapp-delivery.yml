@@ -65,9 +65,9 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
-          out=A-Minha-Casa-LAB-0.1.3.apk
+          out=A-Minha-Casa-LAB-0.1.4.apk
           "$tools/aapt" dump badging app-release.apk > /tmp/lab-app
-          grep -F "package: name='pt.fafrancisco.houseapp.lab' versionCode='4' versionName='0.1.3'" /tmp/lab-app
+          grep -F "package: name='pt.fafrancisco.houseapp.lab' versionCode='5' versionName='0.1.4'" /tmp/lab-app
           grep "^native-code: 'arm64-v8a'" /tmp/lab-app
           if grep -q application-debuggable /tmp/lab-app; then exit 1; fi
           "$tools/aapt" dump xmltree app-release.apk AndroidManifest.xml > /tmp/lab-xml
@@ -85,7 +85,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: A-Minha-Casa-LAB
-          path: A-Minha-Casa-LAB-0.1.3.apk
+          path: A-Minha-Casa-LAB-0.1.4.apk
           retention-days: 7
           compression-level: 0
   prerelease:
@@ -101,6 +101,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          out=A-Minha-Casa-LAB-0.1.3.apk
+          out=A-Minha-Casa-LAB-0.1.4.apk
           sha256sum "$out" > "$out.sha256"
-          gh release create house-lab-v0.1.3 "$out" "$out.sha256" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title 'A Minha Casa · LAB 0.1.3' --notes 'Android ARM64 · Canal OTA lab. Assinatura permanente a partir desta versão. A instalação sobre o LAB 0.1.2 exige remover apenas o LAB antigo e apaga os dados locais dessa instalação. Conservar a Inventory App.'
+          gh release create house-lab-v0.1.4 "$out" "$out.sha256" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title 'A Minha Casa · LAB 0.1.4' --notes 'Android ARM64 · Canal OTA lab. Segurança bancária · Android 11+ e biometria forte para assinar pedidos. Atualizar sobre o LAB 0.1.3. Não remover a aplicação.'
