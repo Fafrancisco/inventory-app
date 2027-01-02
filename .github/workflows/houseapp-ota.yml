@@ -1,0 +1,47 @@
+name: HouseApp LAB OTA
+on:
+  push:
+    branches: ['feature/houseapp-phase1-isolated-20270101']
+    paths: ['houseapp/release-ota.txt']
+permissions:
+  contents: read
+concurrency: houseapp-lab-ota
+jobs:
+  publish:
+    if: github.repository == 'Fafrancisco/inventory-app' && github.ref == 'refs/heads/feature/houseapp-phase1-isolated-20270101'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: houseapp
+    env:
+      CI: '1'
+      EXPO_NO_DOTENV: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: houseapp/package-lock.json
+      - run: npm ci --ignore-scripts && npm run check
+      - name: Confirm LAB target and branch tip
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote origin "$GITHUB_REF" | cut -f1)" = "$GITHUB_SHA"
+          node_modules/.bin/expo config --type public --json > "$RUNNER_TEMP/expo-lab.json"
+          node - <<'JS'
+          const c=require(process.env.RUNNER_TEMP+'/expo-lab.json');
+          const uuid='a7df1392-07ad-4e3f-a712-7070cd78f495';
+          if(c.extra.eas.projectId!==uuid || c.updates.url!=='https://u.expo.dev/'+uuid ||
+             c.updates.requestHeaders['expo-channel-name']!=='lab' || c.runtimeVersion!=='house-lab-013' ||
+             c.android.package!=='pt.fafrancisco.houseapp.lab') throw Error('Refusing OTA outside LAB');
+          JS
+      - name: Publish Android update to Free LAB only
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          node scripts/expo-lab.mjs plan
+          npx --yes eas-cli@28.5.0 update --channel lab --platform android --environment preview --message "HouseApp LAB ${GITHUB_SHA:0:8}" --non-interactive

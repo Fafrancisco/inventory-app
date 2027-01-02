@@ -16,7 +16,7 @@ O último passo gera um bundle Hermes. Não produz um APK. A pasta src/inventory
 
 ## Separação
 
-- Identidade Android pt.fafrancisco.houseapp.lab e esquema houseapp-lab. O pacote com sufixo .dev da Inventory App já está em uso. OTA desativado e sem projeto EAS associado. A pasta de dados Android é distinta quando instalada como aplicação própria.
+- Identidade Android pt.fafrancisco.houseapp.lab e esquema houseapp-lab. O pacote com sufixo .dev da Inventory App já está em uso. OTA ativo no canal lab do projeto Expo @fafrancisco/houseapp-isolated-lab. A pasta de dados Android é distinta quando instalada como aplicação própria.
 - O inventário funciona localmente após a entrada. Início mostra contagens. Inventário, Compras e Mais reutilizam o SQLite e os fluxos locais. A aplicação original mantém o modo partilhado e os separadores habituais.
 - Finanças exige validação local do dispositivo. O acesso expira após 120 segundos de inatividade e ao perder foco. O estado em memória não sobrevive ao arranque. O ecrã protegido bloqueia capturas. Testar cancelamento, mudança de aplicação, biometria e credencial do dispositivo num Android com instalação própria.
 - O desbloqueio local nunca concede direitos no servidor. A área não recebe dados financeiros. Nenhuma tabela de produção é alterada. O módulo financeiro permanece local e sem dados reais.
@@ -37,9 +37,17 @@ No painel Supabase, em Authentication → URL Configuration → Redirect URLs, a
 
 Para retirar o acesso remoto do LAB, revogar EXECUTE nas duas funções para authenticated e remover apenas o endereço do LAB. Fechar o PR não remove dados nem acessos. Cópias já descarregadas continuam no dispositivo.
 
-## Piloto Android LAB 0.1.2
+## Piloto Android LAB 0.1.3
 
-A versão instalável destina-se a Android ARM64. O job lab-apk compila apenas o ramo de laboratório do repositório, com um certificado temporário exclusivo, sem chaves nem dados de produção. Uma compilação posterior com outra assinatura requer desinstalar exclusivamente a versão LAB, perdendo os dados de teste e cópias locais do LAB.
+A versão instalável destina-se a Android ARM64. A partir da versão 0.1.3, a credencial houseapp-lab fica guardada em Expo Credentials. O processo falha se a assinatura ou o projeto mudar, se faltar a chave ou se o plano deixar de ser Free. Preservar esta credencial. Desinstalar apenas o LAB anterior à 0.1.3 apaga as edições locais e cópias dessa instalação.
+
+### Entregas isoladas
+
+- APK inicial [0.1.3](https://github.com/Fafrancisco/inventory-app/releases/tag/house-lab-v0.1.3). A assinatura é verificada antes da publicação. SHA-256 do certificado Android `c3937697fbff71db51451bfb7f17343d03174658389a995a10afafa22338a131`.
+- Para publicar uma atualização compatível, alterar houseapp/release-ota.txt com o código final no ramo de laboratório. O workflow valida o projeto e publica no canal lab, ambiente preview e runtime house-lab-013. Sem mudar esse ficheiro, um push normal de código não publica OTA.
+- Em Mais → Atualizações, verificar a versão incorporada no primeiro arranque e depois reiniciar para ver o identificador da atualização aplicada. Validar também o arranque sem rede e a persistência de dados. Para recuperar uma atualização anterior, republicar o grupo compatível no canal lab do mesmo projeto.
+- Para uma nova versão nativa, atualizar a versão, versionCode, runtime e verificações correspondentes, nome e tag do pré-lançamento no workflow de entrega e houseapp/release-android.txt. Manter a mesma assinatura. Os workflows LAB têm um ramo explícito e não publicam no canal da Inventory App.
+- Os ficheiros de assinatura e as palavras-passe nunca devem entrar no Git nem nos artefactos. O processo de assinatura lê apenas a credencial Android do LAB e elimina o ficheiro temporário no fim.
 
 - Mais → Carregar artigos de exemplo cria cinco artigos e um pedido de compra manual. Repetir a carga inicial não duplica os artigos.
 - Mais → Guardar cópia local pede a autenticação do dispositivo. A cópia da base SQLite fica protegida com AES-GCM e a chave guardada no SecureStore do LAB. Só existe uma cópia por perfil. Restaurar substitui os dados locais de compras e inventário, mantendo o registo de atividade separado.

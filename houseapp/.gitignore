@@ -7,3 +7,7 @@ android/
 ios/
 *.apk
 *.jks
+
+*.p12
+*.keystore
+credentials.json

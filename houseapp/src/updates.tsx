@@ -41,7 +41,7 @@ export function LabUpdates() {
       <Text style={s.small}>
         {Updates.isEmbeddedLaunch
           ? 'Versão incluída no APK'
-          : 'Atualização ' + Updates.updateId?.slice(0, 8)}
+          : 'OTA ativa · ' + Updates.updateId?.slice(0, 8)}
       </Text>
       {isUpdatePending ? (
         <Button
