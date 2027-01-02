@@ -22,6 +22,33 @@ test('reject inherited endpoints and keep production adapters out of LAB', () =>
     !modules.some((name) => /^(auth|remote|shared-app|api-url)\./.test(name)),
   );
   const app = JSON.parse(readFileSync('app.json', 'utf8')).expo;
-  assert.equal(app.updates.enabled, false);
-  assert(!app.extra?.eas?.projectId);
+  assert.equal(app.updates.enabled, true);
+  assert.equal(app.updates.requestHeaders['expo-channel-name'], 'lab');
+  assert.equal(
+    app.updates.url,
+    'https://u.expo.dev/a7df1392-07ad-4e3f-a712-7070cd78f495',
+  );
+  assert.equal(app.runtimeVersion, 'house-lab-013');
+});
+
+import validate from '../app.config.js';
+test('LAB refuses to load another project, runtime or channel', () => {
+  const config = JSON.parse(readFileSync('app.json', 'utf8')).expo;
+  assert.equal(validate({ config }), config);
+  for (const change of [
+    { extra: {} },
+    { runtimeVersion: 'other' },
+    { updates: { ...config.updates, url: 'https://example.com' } },
+    {
+      updates: {
+        ...config.updates,
+        requestHeaders: { 'expo-channel-name': 'production' },
+      },
+    },
+  ]) {
+    assert.throws(
+      () => validate({ config: { ...config, ...change } }),
+      /isolation/,
+    );
+  }
 });

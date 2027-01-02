@@ -1,5 +1,5 @@
 // Materialize the local-only dependency graph at install time. Never ship
-// a second maintained copy, a mobile .env, a remote adapter or an EAS config.
+// a second maintained copy, a mobile .env, a remote adapter or production credentials.
 import {
   readFileSync,
   mkdirSync,
@@ -14,12 +14,21 @@ assert.equal(config.android.package, 'pt.fafrancisco.houseapp.lab');
 assert.notEqual(live.android.package, config.android.package);
 assert.equal(config.scheme, 'houseapp-lab');
 assert.notEqual(live.scheme, config.scheme);
+assert.equal(
+  config.extra.eas.projectId,
+  'a7df1392-07ad-4e3f-a712-7070cd78f495',
+);
+assert.notEqual(live.extra?.eas?.projectId, config.extra.eas.projectId);
+assert.equal(config.runtimeVersion, 'house-lab-013');
 assert.deepEqual(config.updates, {
-  enabled: false,
-  checkAutomatically: 'NEVER',
+  enabled: true,
+  checkAutomatically: 'ON_LOAD',
+  fallbackToCacheTimeout: 0,
+  url: 'https://u.expo.dev/' + config.extra.eas.projectId,
+  requestHeaders: { 'expo-channel-name': 'lab' },
 });
 assert.equal(config.android.allowBackup, false);
-assert(!config.extra && !existsSync('eas.json'));
+assert(!existsSync('eas.json'));
 for (const k of Object.keys(process.env)) {
   if (/^EXPO_PUBLIC_.*(SUPABASE|API_URL|PRODUCTION)/.test(k))
     throw Error('Remove remote settings before running LAB.');

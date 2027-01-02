@@ -1,3 +1,4 @@
+import { LabUpdates } from '../updates';
 import { useState, useCallback, useRef } from 'react';
 import { Alert, AppState, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -79,7 +80,8 @@ export default function Screen() {
     <SafeAreaView style={s.screen}>
       <ScrollView contentContainerStyle={s.content}>
         <Text style={s.title}>Mais</Text>
-        <Text style={s.label}>A Minha Casa · LAB 0.1.2</Text>
+        <Text style={s.label}>A Minha Casa · LAB 0.1.3</Text>
+        <LabUpdates />
         <Button
           label="Definições do inventário"
           secondary
