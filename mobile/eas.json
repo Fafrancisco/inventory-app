@@ -8,6 +8,14 @@
       "developmentClient": true,
       "distribution": "internal"
     },
+    "stable": {
+      "distribution": "internal",
+      "channel": "production",
+      "environment": "production",
+      "credentialsSource": "remote",
+      "autoIncrement": false,
+      "android": { "buildType": "apk" }
+    },
     "preview": {
       "distribution": "internal"
     },
