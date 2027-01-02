@@ -1,3 +1,4 @@
+import { purgeBanks } from './money/bankMemory';
 import { createGeneration } from '@fafrancisco/core';
 import {
   createContext,
@@ -74,6 +75,7 @@ export function Profiles({ children }: { children: ReactNode }) {
     show({ message: '' });
   }
   async function exit(message = '') {
+    purgeBanks();
     navigation.reset();
     forgetFile();
     generation.invalidate();

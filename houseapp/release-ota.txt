@@ -1,1 +1,1 @@
-0.1.4 · OTA 3 · Fase 2.2.6 · Desbloqueio automático e regresso ao ecrã anterior
+0.1.4 · OTA 4 · Fase 2.2.7 · Abertura automática dos bancos

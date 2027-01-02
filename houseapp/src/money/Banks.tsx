@@ -1,3 +1,4 @@
+import { restore, purgeBanks } from './bankMemory';
 import { activeTicket, type Ticket } from './pairing';
 import { endpoint } from './device';
 import { useEffect, useRef, useState } from 'react';
@@ -20,6 +21,8 @@ import {
 } from './ais';
 const device = secureStorage(SecureStore);
 const messages: Record<string, string> = {
+  budget: 'Algumas contas precisam de uma consulta manual.',
+  unregistered: 'Este dispositivo ainda não está associado ou foi revogado.',
   device:
     'Assinatura não concluída. Usa Android 11 ou superior com biometria forte. Se alteraste a biometria, remove a chave local e volta a registar.',
   pending:
@@ -104,6 +107,11 @@ export function Banks({ uid }: { uid: string }) {
     [panel, setPanel] = useState<Panel | null>(null),
     [security, secure] = useState<Security | null>(null);
   const setup = security && !security.locked;
+  const [manage, manageDevices] = useState(false);
+  const [checking, check] = useState(!demo),
+    [configure, showSetup] = useState(false),
+    [known, remember] = useState(false);
+  const marker = 'house.lab.ais.recognized.' + uid;
   const [fingerprint, setHash] = useState(''),
     [message, say] = useState(''),
     [busy, wait] = useState(false),
@@ -130,6 +138,7 @@ export function Banks({ uid }: { uid: string }) {
       args,
       (raw) => {
         const r = raw as {
+          notice?: string;
           pushToken?: string;
           problem?: string;
           security?: Security;
@@ -153,6 +162,7 @@ export function Banks({ uid }: { uid: string }) {
         return {
           security: r.security,
           value: decode(raw),
+          notice: r.notice,
           pushToken: r.pushToken,
         };
       },
@@ -163,12 +173,36 @@ export function Banks({ uid }: { uid: string }) {
       setTicket(response.waiting);
       return;
     }
+    if (response.problem === 'unregistered') {
+      if (activeTicket(ticket, Date.now())) {
+        say(messages.pending);
+        return;
+      }
+      purgeBanks();
+      secure(null);
+      clear();
+      remember(false);
+      showSetup(true);
+      void device.remove(marker).catch(() => {});
+      return;
+    }
     if (response.problem) throw Error(response.problem);
     const state = response.security;
     if (!state || !response.value) throw Error('access');
     now(Date.now());
     setTicket(null);
+    if (
+      !/^[a-f0-9]{64}$/.test(state.id) ||
+      !state.devices.includes(state.id) ||
+      (fingerprint && state.id !== fingerprint)
+    )
+      throw Error('access');
     secure(state);
+    remember(true);
+    showSetup(false);
+    void device.write(marker, state.id).catch(() => {});
+    if (response.notice && Object.hasOwn(messages, response.notice))
+      say(messages[response.notice]);
     if (
       action === 'pushOn' &&
       response.pushToken &&
@@ -179,6 +213,7 @@ export function Banks({ uid }: { uid: string }) {
     }
     setHash(state.id);
     if (state.locked) {
+      purgeBanks();
       clear();
       return;
     }
@@ -188,6 +223,9 @@ export function Banks({ uid }: { uid: string }) {
     }
     const p = response.value.panel;
     if (!p) throw Error('provider');
+    await restore(p, state.id, alive);
+    if (!alive()) return;
+    decode(p);
     setPanel((prev) => ({
       ...p,
       links: p.links.map((l) => {
@@ -215,6 +253,7 @@ export function Banks({ uid }: { uid: string }) {
         const code = e instanceof Error ? e.message : 'provider';
         say(Object.hasOwn(messages, code) ? messages[code] : messages.provider);
         if (['access', 'locked', 'pending'].includes(code)) {
+          purgeBanks();
           secure(null);
           if (!ticket || code !== 'access') clear();
         }
@@ -228,11 +267,25 @@ export function Banks({ uid }: { uid: string }) {
     const ctrl = new AbortController();
     task.current = ctrl;
     if (!demo) {
-      void identity(uid)
-        .then((info) => {
-          if (!ctrl.signal.aborted && alive()) setHash(info.id);
-        })
-        .catch(() => {});
+      void (async () => {
+        try {
+          const info = await identity(uid);
+          const prior = await device.read(marker).catch(() => null);
+          if (ctrl.signal.aborted || !alive()) return;
+          setHash(info.id);
+          remember(prior === info.id);
+          if (prior && prior !== info.id) {
+            purgeBanks();
+            showSetup(true);
+            return;
+          }
+          await run(() => request('open', {}));
+        } catch {
+          if (!ctrl.signal.aborted && alive()) say(messages.device);
+        } finally {
+          if (!ctrl.signal.aborted && alive()) check(false);
+        }
+      })();
       const legacy = 'house.lab.ais.v1.' + uid;
       void device
         .read(legacy)
@@ -314,34 +367,89 @@ export function Banks({ uid }: { uid: string }) {
       )}
       {!preview && (
         <>
-          <DevicePanel
-            id={fingerprint}
-            ticket={ticket}
-            clock={clock}
-            busy={busy}
-            security={security}
-            clear={clear}
-            identify={() =>
-              void run(async () => {
-                const info = await identity(uid);
-                if (alive()) setHash(info.id);
-              })
-            }
-            act={(op, args) => void run(() => request(op, args))}
-          />
+          {setup && (
+            <Button
+              secondary
+              disabled={busy}
+              label={
+                manage
+                  ? 'Fechar gestão de dispositivos'
+                  : security.pending.length
+                    ? 'Pedidos de acesso · ' + security.pending.length
+                    : 'Dispositivo autorizado · Gerir'
+              }
+              onPress={() => manageDevices(!manage)}
+            />
+          )}
+          {setup && !manage && !security.pending.length ? null : !security &&
+            !configure &&
+            !ticket ? (
+            <UI.Card>
+              <Text style={s.heading}>
+                {checking
+                  ? 'A abrir Bancos…'
+                  : known
+                    ? 'Dispositivo reconhecido'
+                    : 'Acesso aos bancos'}
+              </Text>
+              {!checking && (
+                <>
+                  <Text style={s.body}>
+                    Confirma a biometria para abrir as ligações existentes.
+                  </Text>
+                  <Button
+                    disabled={busy}
+                    label="Tentar novamente"
+                    onPress={() => void run(() => request('open', {}))}
+                  />
+                  <Button
+                    secondary
+                    disabled={busy}
+                    label="Configurar ou recuperar dispositivo"
+                    onPress={() => showSetup(true)}
+                  />
+                </>
+              )}
+            </UI.Card>
+          ) : (
+            <DevicePanel
+              id={fingerprint}
+              ticket={ticket}
+              clock={clock}
+              busy={busy}
+              security={security}
+              clear={() => {
+                purgeBanks();
+                clear();
+                secure(null);
+              }}
+              identify={() =>
+                void run(async () => {
+                  const info = await identity(uid);
+                  if (alive()) setHash(info.id);
+                })
+              }
+              act={(op, args) =>
+                void run(() =>
+                  request(op === 'status' && !security ? 'open' : op, args),
+                )
+              }
+            />
+          )}
           {setup && (
             <UI.Card>
               <Text style={s.small}>
-                Os saldos e movimentos ficam apenas neste ecrã. Até quatro
-                consultas por banco em 24 h. Ao voltar do banco, verifica o
-                acesso e atualiza o saldo.
+                Atualização automática ao abrir, até quatro consultas por banco
+                em 24 h. Os resultados ficam cifrados em memória até seis horas.
               </Text>
-              <Button
-                secondary
-                disabled={busy}
-                label="Validar conector e atualizar catálogo"
-                onPress={() => query('catalogue')}
-              />
+              {(manage || !panel?.supported.length) && (
+                <Button
+                  secondary
+                  disabled={busy}
+                  label="Atualizar catálogo manualmente"
+                  onPress={() => query('catalogue')}
+                />
+              )}
             </UI.Card>
           )}
           {busy && (
@@ -352,172 +460,190 @@ export function Banks({ uid }: { uid: string }) {
           {!!message && <UI.ErrorText message={message} />}
         </>
       )}
-      {institutions.map((bank) => {
-        const x = listed.find((l) => l.bank === bank);
-        const supported = current?.supported.includes(bank);
-        return (
-          <UI.Card key={bank}>
-            <Text style={s.heading}>{bank}</Text>
-            <Text style={s.small}>
-              {x
-                ? preview
-                  ? 'Simulação'
-                  : 'Consentimento até ' + date(x.until)
-                : !setup
-                  ? 'Por configurar'
-                  : !panel
-                    ? 'Estado por confirmar'
-                    : !supported
-                      ? 'Sem correspondência no catálogo pessoal'
-                      : 'Sem autorização ativa'}
-            </Text>
-            {bank === 'Trade Republic' && (
+      {[...institutions]
+        .sort(
+          (a, b) =>
+            Number(listed.some((x) => x.bank === b)) -
+            Number(listed.some((x) => x.bank === a)),
+        )
+        .map((bank) => {
+          const x = listed.find((l) => l.bank === bank);
+          const supported = current?.supported.includes(bank);
+          return (
+            <UI.Card key={bank}>
+              <Text style={s.heading}>{bank}</Text>
               <Text style={s.small}>
-                Apenas liquidez. A descrição pode não estar disponível. Títulos
-                e carteira ficam de fora.
+                {x
+                  ? preview
+                    ? 'Simulação'
+                    : 'Consentimento até ' + date(x.until)
+                  : !setup
+                    ? checking
+                      ? 'A verificar…'
+                      : security?.locked
+                        ? 'Consultas bloqueadas'
+                        : configure
+                          ? 'Por configurar'
+                          : 'Aguardando confirmação'
+                    : !panel
+                      ? 'Estado por confirmar'
+                      : !supported
+                        ? 'Sem correspondência no catálogo pessoal'
+                        : 'Sem autorização ativa'}
               </Text>
-            )}
-            {!preview && setup && !x && supported && (
-              <Button
-                disabled={busy}
-                label={'Autorizar consulta · ' + bank}
-                onPress={() =>
-                  Alert.alert(
-                    bank,
-                    'Autorizar a leitura de saldos e movimentos de contas próprias até 90 dias? Os resultados ficam apenas neste ecrã. Não são enviados dados para o inventário.',
-                    [
-                      { text: 'Agora não' },
-                      {
-                        text: 'Continuar',
-                        onPress: () => query('connect', bank),
-                      },
-                    ],
-                  )
-                }
-              />
-            )}
-            {x && (
-              <>
+              {bank === 'Trade Republic' && (
                 <Text style={s.small}>
-                  {x.updated
-                    ? 'Última consulta · ' + date(x.updated)
-                    : 'Sem consulta · ' + x.count + ' conta(s)'}
+                  Apenas liquidez. A descrição pode não estar disponível.
+                  Títulos e carteira ficam de fora.
                 </Text>
-                {x.problem && <UI.ErrorText message={messages[x.problem]} />}
-                {x.accounts.map((account, i) => (
-                  <View key={i} style={{ gap: 6, paddingVertical: 6 }}>
-                    <Text style={s.label}>
-                      Conta {i + 1} ·{' '}
-                      {account.balance
-                        ? ['CLAV', 'ITAV'].includes(account.balance.type)
-                          ? 'Saldo disponível'
-                          : 'Saldo contabilístico'
-                        : 'Saldo indisponível'}
-                    </Text>
-                    {account.balance && (
-                      <Text style={s.heading}>{money(account.balance)}</Text>
-                    )}
-                    {selected === bank && (
-                      <>
-                        <Text style={s.label}>
-                          Movimentos contabilizados · 30 dias
-                        </Text>
-                        {account.partial && (
-                          <Text style={{ color: c.amber }}>
-                            Consulta parcial. Apenas a primeira página, até 100
-                            movimentos.
+              )}
+              {!preview && setup && !x && supported && (
+                <Button
+                  disabled={busy}
+                  label={'Autorizar consulta · ' + bank}
+                  onPress={() =>
+                    Alert.alert(
+                      bank,
+                      'Autorizar a leitura de saldos e movimentos de contas próprias até 90 dias? Os resultados ficam apenas neste ecrã. Não são enviados dados para o inventário.',
+                      [
+                        { text: 'Agora não' },
+                        {
+                          text: 'Continuar',
+                          onPress: () => query('connect', bank),
+                        },
+                      ],
+                    )
+                  }
+                />
+              )}
+              {x && (
+                <>
+                  <Text style={s.small}>
+                    {x.updated
+                      ? 'Última consulta · ' + date(x.updated)
+                      : 'Sem consulta · ' + x.count + ' conta(s)'}
+                  </Text>
+                  {x.problem && <UI.ErrorText message={messages[x.problem]} />}
+                  {x.accounts.map((account, i) => (
+                    <View key={i} style={{ gap: 6, paddingVertical: 6 }}>
+                      <Text style={s.label}>
+                        Conta {i + 1} ·{' '}
+                        {account.balance
+                          ? ['CLAV', 'ITAV'].includes(account.balance.type)
+                            ? 'Saldo disponível'
+                            : 'Saldo contabilístico'
+                          : 'Saldo indisponível'}
+                      </Text>
+                      {account.balance && (
+                        <Text style={s.heading}>{money(account.balance)}</Text>
+                      )}
+                      {selected === bank && (
+                        <>
+                          <Text style={s.label}>
+                            Movimentos contabilizados · 30 dias
                           </Text>
-                        )}
-                        {!!account.skipped && (
-                          <Text style={s.small}>
-                            {account.skipped} sem dados suficientes, pendentes
-                            ou fora das moedas suportadas.
-                          </Text>
-                        )}
-                        {!!account.duplicates && (
-                          <Text style={s.small}>
-                            {account.duplicates} referências repetidas
-                            excluídas.
-                          </Text>
-                        )}
-                        {!account.rows.length && (
-                          <Text style={s.small}>
-                            Sem movimentos apresentados.
-                          </Text>
-                        )}
-                        {account.rows.map((r, j) => (
-                          <View
-                            key={j}
-                            style={{
-                              paddingVertical: 8,
-                              borderBottomWidth: 1,
-                              borderColor: c.border,
-                            }}
-                          >
-                            <Text style={s.label}>{r.description}</Text>
-                            <Text
+                          {account.partial && (
+                            <Text style={{ color: c.amber }}>
+                              Consulta parcial. Apenas a primeira página, até
+                              100 movimentos.
+                            </Text>
+                          )}
+                          {!!account.skipped && (
+                            <Text style={s.small}>
+                              {account.skipped} sem dados suficientes, pendentes
+                              ou fora das moedas suportadas.
+                            </Text>
+                          )}
+                          {!!account.duplicates && (
+                            <Text style={s.small}>
+                              {account.duplicates} referências repetidas
+                              excluídas.
+                            </Text>
+                          )}
+                          {!account.rows.length && (
+                            <Text style={s.small}>
+                              Sem movimentos apresentados.
+                            </Text>
+                          )}
+                          {account.rows.map((r, j) => (
+                            <View
+                              key={j}
                               style={{
-                                color: r.minor < 0 ? c.amber : c.primary,
+                                paddingVertical: 8,
+                                borderBottomWidth: 1,
+                                borderColor: c.border,
                               }}
                             >
-                              {r.date.split('-').reverse().join('/')} ·{' '}
-                              {money(r)}
-                            </Text>
-                          </View>
-                        ))}
-                      </>
-                    )}
-                  </View>
-                ))}
-                {!!x.accounts.length && (
-                  <Button
-                    secondary
-                    label={
-                      selected === bank
-                        ? 'Ocultar movimentos'
-                        : 'Ver movimentos'
-                    }
-                    onPress={() => select(selected === bank ? null : bank)}
-                  />
-                )}
-                {!preview && (
-                  <>
-                    <Button
-                      disabled={busy || clock < x.next}
-                      label={
-                        x.next > clock
-                          ? 'Nova consulta após ' + date(x.next)
-                          : 'Atualizar saldo e movimentos'
-                      }
-                      onPress={() => query('refresh', bank)}
-                    />
+                              <Text style={s.label}>{r.description}</Text>
+                              <Text
+                                style={{
+                                  color: r.minor < 0 ? c.amber : c.primary,
+                                }}
+                              >
+                                {r.date.split('-').reverse().join('/')} ·{' '}
+                                {money(r)}
+                              </Text>
+                            </View>
+                          ))}
+                        </>
+                      )}
+                    </View>
+                  ))}
+                  {!!x.accounts.length && (
                     <Button
                       secondary
-                      disabled={busy}
-                      label="Revogar acesso"
-                      onPress={() =>
-                        Alert.alert(
-                          'Revogar consulta?',
-                          bank +
-                            ' · Encerra a sessão de leitura e remove a sessão do conector. A conta no banco permanece inalterada.',
-                          [
-                            { text: 'Cancelar' },
-                            {
-                              text: 'Revogar',
-                              onPress: () => query('revoke', bank),
-                            },
-                          ],
-                        )
+                      label={
+                        selected === bank
+                          ? 'Ocultar movimentos'
+                          : 'Ver movimentos'
                       }
+                      onPress={() => select(selected === bank ? null : bank)}
                     />
-                  </>
-                )}
-              </>
-            )}
-          </UI.Card>
-        );
-      })}
-      {!preview && (
+                  )}
+                  {!preview && (
+                    <>
+                      {!x.accounts.length && !!x.updated && !x.problem && (
+                        <Text style={s.small}>
+                          A consulta anterior já não está em memória. Podes
+                          atualizar manualmente quando estiver disponível.
+                        </Text>
+                      )}
+                      <Button
+                        disabled={busy || clock < x.next}
+                        label={
+                          x.next > clock
+                            ? 'Nova consulta após ' + date(x.next)
+                            : 'Atualizar saldo e movimentos'
+                        }
+                        onPress={() => query('refresh', bank)}
+                      />
+                      <Button
+                        secondary
+                        disabled={busy}
+                        label="Revogar acesso"
+                        onPress={() =>
+                          Alert.alert(
+                            'Revogar consulta?',
+                            bank +
+                              ' · Encerra a sessão de leitura e remove a sessão do conector. A conta no banco permanece inalterada.',
+                            [
+                              { text: 'Cancelar' },
+                              {
+                                text: 'Revogar',
+                                onPress: () => query('revoke', bank),
+                              },
+                            ],
+                          )
+                        }
+                      />
+                    </>
+                  )}
+                </>
+              )}
+            </UI.Card>
+          );
+        })}
+      {!preview && (manage || configure) && (
         <Button
           disabled={busy}
           secondary
@@ -533,6 +659,10 @@ export function Banks({ uid }: { uid: string }) {
                   onPress: () =>
                     void run(async () => {
                       await eraseKey(uid);
+                      purgeBanks();
+                      remember(false);
+                      showSetup(true);
+                      await device.remove(marker).catch(() => {});
                       secure(null);
                       clear();
                       setHash('');

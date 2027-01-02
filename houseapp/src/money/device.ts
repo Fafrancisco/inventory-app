@@ -9,6 +9,7 @@ export const endpoint =
   'https://banking-service-lab.filipealexandrefrancisco.workers.dev';
 type Command =
   | Action
+  | 'open'
   | 'pushOn'
   | 'pushOff'
   | 'enroll'
@@ -39,6 +40,7 @@ export type Security = {
 const titles: Record<Command, string> = {
   pushOn: 'Ativar avisos de pedidos',
   pushOff: 'Desativar avisos',
+  open: 'Verificar dispositivo e consultar contas autorizadas',
   status: 'Consultar ligações e dispositivos',
   catalogue: 'Validar catálogo de bancos',
   connect: 'Iniciar autorização de leitura',
@@ -135,7 +137,9 @@ export async function sendSigned<T>(
   if (!valid()) throw Error('access');
   if (!r.ok)
     throw Error(
-      r.error.kind === 'http' && r.error.status === 429 ? 'limited' : 'access',
+      r.error.kind === 'http' && r.error.status === 429
+        ? 'limited'
+        : 'provider',
     );
   return r.value;
 }
