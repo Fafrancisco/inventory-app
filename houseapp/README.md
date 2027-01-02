@@ -19,7 +19,7 @@ O último passo gera um bundle Hermes. Não produz um APK. A pasta src/inventory
 - Identidade Android pt.fafrancisco.houseapp.lab e esquema houseapp-lab. O pacote com sufixo .dev da Inventory App já está em uso. OTA ativo no canal lab do projeto Expo @fafrancisco/houseapp-isolated-lab. A pasta de dados Android é distinta quando instalada como aplicação própria.
 - O inventário funciona localmente após a entrada. Início mostra contagens. Inventário, Compras e Mais reutilizam o SQLite e os fluxos locais. A aplicação original mantém o modo partilhado e os separadores habituais.
 - Finanças exige validação local do dispositivo. O acesso expira após 120 segundos de inatividade e ao perder foco. O estado em memória não sobrevive ao arranque. O ecrã protegido bloqueia capturas. Testar cancelamento, mudança de aplicação, biometria e credencial do dispositivo num Android com instalação própria.
-- O desbloqueio local nunca concede direitos no servidor. A área não recebe dados financeiros. Nenhuma tabela de produção é alterada. O módulo financeiro permanece local e sem dados reais.
+- O desbloqueio local nunca concede direitos no servidor. Aplicam-se as permissões adicionais descritas na Fase 2.
 
 ## Segurança e recuperação
 
@@ -70,3 +70,12 @@ O LAB usa dependências privadas exatas do GitHub Packages. Para instalar, autor
 - A biometria do Android e a entrega Expo Updates continuam nos adaptadores do LAB. Não há migração de dados no servidor nem atualização de dependências nativas nesta fase.
 
 Para entregas seguintes manter os pacotes privados, validar instalação limpa e alterar release-ota.txt apenas na revisão testada. Uma entrega de um bundle Hermes previamente compilado e validado não substitui o ensaio de instalação do consumidor no GitHub.
+
+## Fase 2 · Finanças de teste
+
+Apenas dados fictícios em euros. No modo de demonstração a sessão é temporária. No modo Google os dois adultos autorizados veem as mesmas contas de teste. A autorização local não equivale a MFA na API. Nenhuma ligação bancária, consentimento real ou pagamento. As quotas bancárias e renovações só se aplicam quando existir um prestador validado.
+
+- Aplicar db/house_lab_finance.sql uma vez no LAB. A migração começa sem permissões de utilizador. Atribuir finance_grants individualmente após validação com o titular. Para revogar, desativar enabled. Para suspender todo o módulo, desativar todas as concessões. O inventário usa uma função independente.
+- A sessão e o workspace vêm da app-framework. O coordenador de leitura verifica a revisão à abertura, por pedido e a cada minuto com o ecrã desbloqueado. A API valida sessão Google, associação ativa e autorização financeira em cada pedido. O cliente mantém o histórico em memória, fora do SQLite e da cópia de inventário. As escritas são condicionadas à revisão. Em caso de dúvida, consultar o histórico antes de repetir. A anulação preserva o lote original. Limites por casa de teste de 10 000 eventos e 20 000 linhas.
+- Adicionar uma conta, abrir Extratos e usar o exemplo fictício. Confirmar no segundo dispositivo, importar novamente e verificar as duas exclusões. Anular no histórico e verificar os saldos. As transferências introduzidas manualmente têm duas pernas ligadas. Movimentos importados não têm reconciliação automática entre contas.
+- Até 2 MB e 300 movimentos. CSV com Data, Descrição, Valor e Referência opcional ou colunas Débito e Crédito. Excel XLSX com primeira folha simples e datas no sistema de 1900. PDF de texto simples com data, descrição e valor assinado na mesma linha, sem OCR ou cifra. O leitor pode omitir linhas de formatos diferentes. Validar sempre contra o original. O ficheiro não é enviado. O seletor Android pode exigir desbloquear novamente e abrir Finanças em dois minutos.

@@ -1,3 +1,4 @@
+import { Wallet } from '../money/Wallet';
 import { record } from '../lab';
 import { useCallback, useRef, useState } from 'react';
 import { AppState, Text, View } from 'react-native';
@@ -72,18 +73,15 @@ function Protected() {
   }
   return (
     <SafeAreaView style={s.screen}>
-      <View style={s.content} onTouchStart={() => gate.touch()}>
-        <Text style={s.title}>Finanças</Text>
+      <View
+        style={[s.content, { flex: 1, paddingBottom: 0 }]}
+        onTouchStart={() => gate.touch()}
+      >
         {open ? (
-          <>
-            <Text style={s.heading}>Área desbloqueada · LAB</Text>
-            <Text style={s.body}>
-              Sem contas ligadas. O laboratório não liga ao servidor bancário.
-            </Text>
-            <Button label="Bloquear agora" onPress={lock} />
-          </>
+          <Wallet lock={lock} />
         ) : (
           <>
+            <Text style={s.title}>Finanças</Text>
             <Text style={s.body}>
               Confirma a tua identidade no dispositivo. A área volta a bloquear
               ao sair ou após dois minutos sem atividade.

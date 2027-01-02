@@ -18,6 +18,7 @@ import {
   signInWithGoogle,
 } from './google';
 import { profile, selectProfile } from './profile';
+import { forgetFile } from './money/picker';
 import { engine, type Status } from './sync';
 import { notify } from './refresh';
 import { Button } from './inventory/ui';
@@ -53,6 +54,7 @@ export function Profiles({ children }: { children: ReactNode }) {
     show({ message: '' });
   }
   async function exit(message = '') {
+    forgetFile();
     generation.invalidate();
     closeHouse();
     tick.current = null;

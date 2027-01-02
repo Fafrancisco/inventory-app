@@ -134,11 +134,13 @@ async function rpc(
   return data as Reply;
 }
 const house = 'house_lab';
+let financeLease: import('@fafrancisco/workspace').WorkspaceLease | undefined;
 let dispose: (() => void) | undefined;
 let transport:
   | ((rev: number | null, payload: Data | null) => Promise<Reply>)
   | undefined;
 export function closeHouse() {
+  financeLease = undefined;
   dispose?.();
   dispose = undefined;
   transport = undefined;
@@ -176,6 +178,7 @@ export async function openHouse() {
     controller.dispose();
     throw Error('access');
   }
+  financeLease = lease;
   let expected: number | null = null;
   const reads = createSnapshotSync<Reply>({
     lease,
@@ -231,4 +234,89 @@ export async function request(
 ): Promise<Reply> {
   if (!transport) throw Error('access');
   return transport(expected, payload);
+}
+
+import type { Event as MoneyEvent, Op } from './money/book';
+type ChangeSet = { rev: number; saved: boolean; events: MoneyEvent[] };
+// The financial cursor and the lifetime of the screen are independent of inventory.
+export function openLedger(uid: string) {
+  const lease = financeLease,
+    auth = active;
+  if (!auth || !lease?.isCurrent() || lease.scope.userId !== uid)
+    throw Error('access');
+  let cursor = 0;
+  const lifetime = new AbortController();
+  const stop = () => lifetime.abort();
+  lease.signal.addEventListener('abort', stop);
+  async function call(payload: Op | null, signal: AbortSignal) {
+    if (
+      !lease?.isCurrent() ||
+      !auth ||
+      active !== auth ||
+      lifetime.signal.aborted
+    )
+      throw Error('access');
+    const { data, error, status } = await auth.client
+      .rpc('house_lab_finance', { expected: cursor, payload })
+      .abortSignal(signal);
+    if (
+      status === 401 ||
+      status === 403 ||
+      error?.code === '42501' ||
+      active !== auth ||
+      !lease.isCurrent() ||
+      lifetime.signal.aborted
+    )
+      throw Error('access');
+    if (
+      error ||
+      !data ||
+      data.uid !== uid ||
+      !Number.isSafeInteger(data.rev) ||
+      compareRevision(String(data.rev), String(cursor)) < 0 ||
+      !Array.isArray(data.events) ||
+      data.events.length !== data.rev - cursor ||
+      data.events.some((e: MoneyEvent, i: number) => e.id !== cursor + i + 1)
+    )
+      throw Error('sync');
+    return data as ChangeSet;
+  }
+  const reads = createSnapshotSync<ChangeSet>({
+    lease,
+    load: async (workspaceId, signal) => {
+      try {
+        const data = await call(null, signal);
+        return { kind: 'ok', workspaceId, revision: String(data.rev), data };
+      } catch (e) {
+        if (e instanceof Error && e.message === 'access')
+          return { kind: 'denied' };
+        throw e;
+      }
+    },
+    decode: (value) => value as ChangeSet,
+  });
+  return {
+    dispose() {
+      stop();
+      reads.dispose();
+      lease.signal.removeEventListener('abort', stop);
+    },
+    async run(op: Op | null) {
+      let reply: ChangeSet;
+      if (op)
+        reply = await timed((signal) => call(op, signal), lifetime.signal);
+      else {
+        await reads.refresh();
+        const state = reads.getState();
+        if (state.kind !== 'ready')
+          throw Error(
+            ['closed', 'denied'].includes(state.kind) ? 'access' : 'sync',
+          );
+        reply = state.snapshot.data;
+      }
+      if (!lease.isCurrent() || lifetime.signal.aborted) throw Error('access');
+      cursor = reply.rev;
+      return reply;
+    },
+  };
 }

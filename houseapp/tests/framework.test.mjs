@@ -8,6 +8,7 @@ for (const name of ['core', 'auth', 'auth-expo', 'workspace', 'sync']) {
   const key = '@fafrancisco/' + name;
   ports[key] = await import(key);
 }
+let financeRevision = 0;
 let revision = 3;
 const js = ts.transpileModule(fs.readFileSync('src/google.ts', 'utf8'), {
   compilerOptions: {
@@ -46,6 +47,17 @@ const fakeFetch = async (input, init) => {
     new Headers(init.headers).get('authorization'),
     'Bearer test-session',
   );
+  if (url.pathname === '/rest/v1/rpc/house_lab_finance') {
+    const { expected, payload } = JSON.parse(init.body);
+    assert.equal(expected, payload ? 0 : financeRevision);
+    if (payload) financeRevision++;
+    return send({
+      uid: id,
+      rev: financeRevision,
+      saved: !!payload,
+      events: payload ? [{ id: 1, op: payload }] : [],
+    });
+  }
   if (url.pathname === '/rest/v1/rpc/house_lab_sync')
     return send({ uid: id, rev: revision, body: null, saved: false });
   assert.equal(url.pathname + url.search, '/auth/v1/logout?scope=local');
@@ -119,10 +131,20 @@ test('real framework + Supabase SDK with simulated Android, OAuth and RPC', asyn
   assert.equal(await first.hasSession(), true);
   assert.equal((await first.openHouse()).uid, id);
   assert.equal((await first.request(1, null)).rev, 3);
+  assert.throws(() => first.openLedger('other'), /access/);
+  const port = first.openLedger(id);
+  assert.equal((await port.run(null)).rev, 0);
+  assert.equal(
+    (await port.run({ kind: 'account', name: 'Test', opening: 0 })).saved,
+    true,
+  );
+  assert.equal((await port.run(null)).rev, 1);
   revision = 2;
   await assert.rejects(first.request(3, null), /sync|stale/);
   revision = 4;
   first.closeHouse();
+  await assert.rejects(port.run(null), /access/);
+  port.dispose();
   await assert.rejects(first.request(null, null), /access/);
   const saved = Array.from(values.values()).find((v) =>
     v.includes('test-refresh'),
