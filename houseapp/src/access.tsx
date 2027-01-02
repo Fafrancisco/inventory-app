@@ -1,3 +1,4 @@
+import { createGeneration } from '@fafrancisco/core';
 import {
   createContext,
   useContext,
@@ -9,7 +10,13 @@ import {
 import { ActivityIndicator, Alert, AppState, Text, View } from 'react-native';
 import * as LocalAuth from 'expo-local-authentication';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { hasSession, logout, request, signInWithGoogle } from './google';
+import {
+  hasSession,
+  logout,
+  openHouse,
+  closeHouse,
+  signInWithGoogle,
+} from './google';
 import { profile, selectProfile } from './profile';
 import { engine, type Status } from './sync';
 import { notify } from './refresh';
@@ -31,7 +38,7 @@ export function Profiles({ children }: { children: ReactNode }) {
   const [status, show] = useState<Status>({ message: '' });
   const current = useRef<Page>('boot');
   const tick = useRef<ReturnType<typeof engine> | null>(null);
-  const generation = useRef(0);
+  const generation = useRef(createGeneration()).current;
   const background = useRef(0);
   function move(p: Page) {
     current.current = p;
@@ -39,13 +46,15 @@ export function Profiles({ children }: { children: ReactNode }) {
   }
   function lock() {
     if (current.current !== 'open') return;
-    generation.current++;
+    generation.invalidate();
+    closeHouse();
     tick.current = null;
     move('locked');
     show({ message: '' });
   }
   async function exit(message = '') {
-    generation.current++;
+    generation.invalidate();
+    closeHouse();
     tick.current = null;
     move('busy');
     show({ message: '' });
@@ -61,7 +70,7 @@ export function Profiles({ children }: { children: ReactNode }) {
   }
   async function enter(fresh: boolean) {
     if (!['locked', 'demo'].includes(current.current)) return;
-    const id = ++generation.current;
+    const id = generation.next();
     move('busy');
     setError('');
     try {
@@ -76,21 +85,22 @@ export function Profiles({ children }: { children: ReactNode }) {
         disableDeviceFallback: false,
         cancelLabel: 'Cancelar',
       });
-      if (id !== generation.current) return;
+      if (!generation.isCurrent(id)) return;
       if (!result.success || AppState.currentState !== 'active')
         throw Error('lock');
       if (fresh) await signInWithGoogle();
-      if (id !== generation.current) return;
+      if (!generation.isCurrent(id)) return;
       const epoch = background.current;
-      const server = await request(null, null);
-      if (id !== generation.current) return;
+      const server = await openHouse();
+      if (!generation.isCurrent(id)) return;
       if (epoch !== background.current || AppState.currentState !== 'active') {
+        closeHouse();
         move('locked');
         return;
       }
       selectProfile(server.uid);
       const valid = () =>
-        generation.current === id &&
+        generation.isCurrent(id) &&
         current.current === 'open' &&
         AppState.currentState === 'active';
       tick.current = engine(
@@ -104,7 +114,7 @@ export function Profiles({ children }: { children: ReactNode }) {
       move('open');
       await tick.current(true);
     } catch (e) {
-      if (id !== generation.current) return;
+      if (!generation.isCurrent(id)) return;
       if (e instanceof Error && e.message === 'access') {
         await exit(
           'Sessão inválida ou sem acesso à casa. Volta a entrar com uma conta autorizada.',
@@ -141,7 +151,8 @@ export function Profiles({ children }: { children: ReactNode }) {
       alive = false;
       sub.remove();
       clearInterval(timer);
-      generation.current++;
+      generation.invalidate();
+      closeHouse();
     };
   }, []);
   if (page !== 'open' && page !== 'demo')

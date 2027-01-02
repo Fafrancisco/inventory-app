@@ -4,8 +4,10 @@ on:
     paths: ['houseapp/**', 'mobile/**', '.github/workflows/houseapp-lab.yml']
 permissions:
   contents: read
+  packages: read
 jobs:
   isolated:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -18,29 +20,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: houseapp/package-lock.json
-      - run: npm ci --ignore-scripts
+          registry-url: https://npm.pkg.github.com
+          scope: '@fafrancisco'
+      - run: npm ci --ignore-scripts --no-audit
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
       - run: npm run check
       - run: node_modules/.bin/expo export --platform android --max-workers 2
         env:
           EXPO_OFFLINE: '1'
-  framework:
-    if: github.head_ref == 'feature/houseapp-phase1-isolated-20270101' && github.event.pull_request.head.repo.full_name == github.repository
-    permissions:
-      contents: read
-      packages: read
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          registry-url: https://npm.pkg.github.com
-          scope: '@fafrancisco'
-      - name: Confirm private package access
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.FRAMEWORK_PACKAGES_READ_TOKEN || github.token }}
-        run: |
-          for name in core http auth auth-expo workspace sync; do
-            npm view "@fafrancisco/$name@0.5.0" dist.tarball dist.integrity --json
-          done

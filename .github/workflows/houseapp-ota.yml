@@ -5,6 +5,7 @@ on:
     paths: ['houseapp/release-ota.txt']
 permissions:
   contents: read
+  packages: read
 concurrency: houseapp-lab-ota
 jobs:
   publish:
@@ -24,9 +25,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: houseapp/package-lock.json
-      - run: npm ci --ignore-scripts && npm run check
+          registry-url: https://npm.pkg.github.com
+          scope: '@fafrancisco'
+      - run: npm ci --ignore-scripts --no-audit
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+      - run: npm run check
       - name: Confirm LAB target and branch tip
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"

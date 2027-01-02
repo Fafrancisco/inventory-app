@@ -2,9 +2,10 @@ name: HouseApp LAB delivery
 on:
   push:
     branches: ['feature/houseapp-phase1-isolated-20270101']
-    paths: ['.github/workflows/houseapp-delivery.yml','houseapp/release-android.txt']
+    paths: ['houseapp/release-android.txt']
 permissions:
   contents: read
+  packages: read
 concurrency: houseapp-lab-release
 jobs:
   build:
@@ -24,14 +25,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: houseapp/package-lock.json
+          registry-url: https://npm.pkg.github.com
+          scope: '@fafrancisco'
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      - run: npm ci --ignore-scripts && npm run check && EXPO_OFFLINE=1 node_modules/.bin/expo install --check
+      - run: npm ci --ignore-scripts --no-audit
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+      - run: npm run check && EXPO_OFFLINE=1 node_modules/.bin/expo install --check
       - run: node_modules/.bin/expo prebuild --platform android --no-install
       - name: Assemble isolated ARM64 test package
         run: |

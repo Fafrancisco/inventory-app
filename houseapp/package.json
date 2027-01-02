@@ -4,6 +4,11 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
+    "@fafrancisco/auth": "0.5.0",
+    "@fafrancisco/auth-expo": "0.5.0",
+    "@fafrancisco/core": "0.5.0",
+    "@fafrancisco/sync": "0.5.0",
+    "@fafrancisco/workspace": "0.5.0",
     "@supabase/supabase-js": "2.120.0",
     "expo": "~58.1.1",
     "expo-camera": "~58.0.15",

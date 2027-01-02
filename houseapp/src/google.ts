@@ -6,144 +6,229 @@ import 'react-native-url-polyfill/auto';
 import * as Crypto from 'expo-crypto';
 
 import * as WebBrowser from 'expo-web-browser';
-import { createClient } from '@supabase/supabase-js';
-
+import { AppState } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import {
+  createExpoAuth,
+  prepareNativeCrypto,
+  secureStorage,
+} from '@fafrancisco/auth-expo';
+import { authNamespace, scopedAuthStorage } from '@fafrancisco/auth';
+import { singleFlight } from '@fafrancisco/core';
+import { createWorkspaceController } from '@fafrancisco/workspace';
+import { createSnapshotSync, compareRevision } from '@fafrancisco/sync';
+import type { Data } from './merge';
 const url = 'https://bntauimvpstjzdroxfwg.supabase.co';
 const key = 'sb_publishable_T1dFMGG_PU9OQFkjfygXhA_8dd1xZKU';
-async function ensurePkceCrypto() {
-  // Supabase otherwise falls back to a plain challenge or Math.random on some RN runtimes.
-  if (typeof globalThis.crypto === 'undefined')
-    Object.defineProperty(globalThis, 'crypto', {
-      value: {},
-      configurable: true,
-    });
-  const nativeCrypto = globalThis.crypto;
-  if (typeof nativeCrypto.getRandomValues !== 'function')
-    Object.defineProperty(nativeCrypto, 'getRandomValues', {
-      value: Crypto.getRandomValues,
-      configurable: true,
-    });
-  if (!nativeCrypto.subtle)
-    Object.defineProperty(nativeCrypto, 'subtle', {
-      value: {
-        digest: (algorithm: string, bytes: BufferSource) => {
-          if (algorithm !== 'SHA-256')
-            throw new Error('Algoritmo não suportado.');
-          return Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes);
-        },
-      },
-      configurable: true,
-    });
-  if (typeof TextEncoder === 'undefined' || typeof btoa === 'undefined')
-    throw new Error(
-      'A autenticação segura não está disponível neste dispositivo.',
-    );
-  const sample = await nativeCrypto.subtle.digest(
-    'SHA-256',
-    new TextEncoder().encode('abc'),
-  );
-  const hex = Array.from(new Uint8Array(sample), (byte) =>
-    byte.toString(16).padStart(2, '0'),
-  ).join('');
-  if (
-    hex !== 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
-  )
-    throw new Error('A verificação criptográfica falhou.');
-}
-import * as SecureStore from 'expo-secure-store';
-import type { Data } from './merge';
-const storageKey = 'house-lab-session-v2';
-const storage = {
-  getItem: (k: string) => SecureStore.getItemAsync(k),
-  setItem: (k: string, v: string) => SecureStore.setItemAsync(k, v),
-  removeItem: (k: string) => SecureStore.deleteItemAsync(k),
+const identity = {
+  appId: 'pt.fafrancisco.houseapp.lab',
+  environment: 'staging',
+  locale: 'pt-PT',
+} as const;
+const namespace = authNamespace(identity, url);
+const storage = scopedAuthStorage(identity, url, secureStorage(SecureStore));
+const previous = 'house-lab-session-v2';
+const native = {
+  random: (bytes: Uint8Array) => Crypto.getRandomValues(bytes),
+  sha256: (bytes: Uint8Array) =>
+    Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, new Uint8Array(bytes)),
 };
 export async function hasSession() {
-  return !!(await storage.getItem(storageKey));
+  return !!(
+    (await storage.getItem(namespace)) ||
+    (await SecureStore.getItemAsync(previous))
+  );
 }
-function client() {
-  return createClient(url, key, {
-    auth: {
-      flowType: 'pkce',
-      autoRefreshToken: false,
-      persistSession: true,
-      detectSessionInUrl: false,
-      storageKey,
-      storage,
+// Run after OS unlock. Preserve the old entry until the new storage key can be read back.
+async function migrate() {
+  const old = await SecureStore.getItemAsync(previous);
+  if (!old) return;
+  if (!(await storage.getItem(namespace))) {
+    await storage.setItem(namespace, old);
+    if ((await storage.getItem(namespace)) !== old) throw Error('storage');
+  }
+  await SecureStore.deleteItemAsync(previous);
+}
+function connect() {
+  return createExpoAuth({
+    identity,
+    url,
+    publicKey: key,
+    redirect: 'houseapp-lab://auth/callback',
+    secureStore: SecureStore,
+    crypto: native,
+    browser: WebBrowser,
+    appState: {
+      get currentState() {
+        return AppState.currentState ?? null;
+      },
+      addEventListener: (event, handler) =>
+        AppState.addEventListener(event, handler),
     },
   });
 }
-let active: ReturnType<typeof client> | undefined;
-async function getClient() {
-  await ensurePkceCrypto();
-  return (active ??= client());
+let active: ReturnType<typeof connect> | undefined;
+const start = singleFlight(async () => {
+  if (active) return active;
+  await prepareNativeCrypto(native);
+  await migrate();
+  return (active = connect());
+});
+export async function signInWithGoogle() {
+  await (await start(namespace)).signInWithGoogle();
 }
 export async function logout() {
-  const c = active;
+  closeHouse();
+  const auth = active;
   active = undefined;
   try {
-    await c?.auth.signOut({ scope: 'local' });
+    await auth?.signOut();
   } finally {
-    await storage.removeItem(storageKey);
-    await storage.removeItem(storageKey + '-code-verifier');
+    try {
+      await auth?.dispose();
+    } finally {
+      await Promise.all([
+        storage.removeItem(namespace),
+        storage.removeItem(namespace + '-code-verifier'),
+        SecureStore.deleteItemAsync(namespace + '.google.pending'),
+        SecureStore.deleteItemAsync(previous),
+        SecureStore.deleteItemAsync(previous + '-code-verifier'),
+      ]);
+    }
   }
 }
-export async function signInWithGoogle() {
-  const supabase = await getClient();
-  const redirectTo = 'houseapp-lab://auth/callback';
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: 'google',
-    options: { redirectTo, skipBrowserRedirect: true },
-  });
-  if (error) throw error;
-  if (!data.url) throw new Error('Não foi possível iniciar sessão.');
-  const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-  if (result.type !== 'success') throw new Error('Início de sessão cancelado.');
-  const callback = new URL(result.url);
-  if (
-    callback.protocol !== 'houseapp-lab:' ||
-    callback.host !== 'auth' ||
-    callback.pathname !== '/callback'
-  )
-    throw new Error('Endereço de retorno inválido.');
-  const code = callback.searchParams.get('code');
-  if (!code)
-    throw new Error('O fornecedor não devolveu um código de autenticação.');
-  const { error: exchangeError } =
-    await supabase.auth.exchangeCodeForSession(code);
-  if (exchangeError) throw exchangeError;
-}
-export async function request(expected: number | null, payload: Data | null) {
-  const c = await getClient();
+type Reply = {
+  uid: string;
+  rev: number;
+  body: Data | null;
+  seed: Data | null;
+  saved: boolean;
+};
+async function rpc(
+  auth: ReturnType<typeof connect>,
+  expected: number | null,
+  payload: Data | null,
+  signal: AbortSignal,
+): Promise<Reply> {
+  const c = auth.client;
   const session = await c.auth.getSession();
   if (session.error && session.error.name === 'AuthRetryableFetchError')
     throw Error('network');
   if (!session.data.session) throw Error('access');
-  const timer = new AbortController();
-  const timeout = setTimeout(() => timer.abort(), 15000);
-  try {
-    const { data, error, status } = await c
-      .rpc('house_lab_sync', { expected, payload })
-      .abortSignal(timer.signal);
-    if (error) {
-      if (status === 401 || status === 403 || error.code === '42501')
-        throw Error('access');
-      throw Error('sync');
-    }
-    if (
-      !data?.uid ||
-      data.uid !== session.data.session.user.id ||
-      !Number.isSafeInteger(data.rev)
-    )
+  if (signal.aborted || active !== auth) throw Error('stale');
+  const { data, error, status } = await c
+    .rpc('house_lab_sync', { expected, payload })
+    .abortSignal(signal);
+  if (error) {
+    if (status === 401 || status === 403 || error.code === '42501')
       throw Error('access');
-    return data as {
-      uid: string;
-      rev: number;
-      body: Data | null;
-      seed: Data | null;
-      saved: boolean;
-    };
-  } finally {
-    clearTimeout(timeout);
+    throw Error('sync');
   }
+  if (
+    !data?.uid ||
+    data.uid !== session.data.session.user.id ||
+    !Number.isSafeInteger(data.rev) ||
+    data.rev < 1
+  )
+    throw Error('access');
+  return data as Reply;
+}
+const house = 'house_lab';
+let dispose: (() => void) | undefined;
+let transport:
+  | ((rev: number | null, payload: Data | null) => Promise<Reply>)
+  | undefined;
+export function closeHouse() {
+  dispose?.();
+  dispose = undefined;
+  transport = undefined;
+}
+async function timed<T>(
+  run: (signal: AbortSignal) => Promise<T>,
+  parent?: AbortSignal,
+) {
+  const c = new AbortController();
+  const stop = () => c.abort();
+  const timer = setTimeout(stop, 15000);
+  parent?.addEventListener('abort', stop);
+  try {
+    return await run(c.signal);
+  } finally {
+    clearTimeout(timer);
+    parent?.removeEventListener('abort', stop);
+  }
+}
+// The server resolves a single household from active membership. No caller-supplied house ID.
+export async function openHouse() {
+  closeHouse();
+  const auth = await start(namespace);
+  const initial = await timed((signal) => rpc(auth, null, null, signal));
+  const account = auth.guard.bind(initial.uid);
+  const controller = createWorkspaceController(identity, {
+    userId: initial.uid,
+    signal: account.signal,
+    isCurrent: account.isCurrent,
+  });
+  const lease = await controller.refresh(async () => [
+    { id: house, name: 'Casa LAB' },
+  ]);
+  if (!lease) {
+    controller.dispose();
+    throw Error('access');
+  }
+  let expected: number | null = null;
+  const reads = createSnapshotSync<Reply>({
+    lease,
+    load: async (workspaceId, signal) => {
+      try {
+        const data = await rpc(auth, expected, null, signal);
+        return { kind: 'ok', workspaceId, revision: String(data.rev), data };
+      } catch (e) {
+        if (e instanceof Error && e.message === 'access')
+          return { kind: 'denied' };
+        throw e;
+      }
+    },
+    decode: (data) => data as Reply,
+  });
+  dispose = () => {
+    reads.dispose();
+    controller.dispose();
+  };
+  transport = async (rev, payload) => {
+    if (!lease.isCurrent()) throw Error('access');
+    let value: Reply;
+    if (payload !== null) {
+      // The app owns compare-and-swap mutations. Never replay a mutation through the read coordinator.
+      value = await timed(
+        (signal) => rpc(auth, rev, payload, signal),
+        lease.signal,
+      );
+    } else {
+      expected = rev;
+      await reads.refresh();
+      const state = reads.getState();
+      if (state.kind === 'denied' || state.kind === 'closed')
+        throw Error('access');
+      if (state.kind !== 'ready') throw Error('sync');
+      value = state.snapshot.data;
+    }
+    if (!lease.isCurrent() || value.uid !== lease.scope.userId)
+      throw Error('access');
+    if (
+      rev !== null &&
+      rev >= 0 &&
+      compareRevision(String(value.rev), String(rev)) < 0
+    )
+      throw Error('stale');
+    return value;
+  };
+  return initial;
+}
+export async function request(
+  expected: number | null,
+  payload: Data | null,
+): Promise<Reply> {
+  if (!transport) throw Error('access');
+  return transport(expected, payload);
 }

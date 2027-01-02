@@ -59,3 +59,14 @@ A versão instalável destina-se a Android ARM64. A partir da versão 0.1.3, a c
 - Mais → Guardar cópia local pede a autenticação do dispositivo. A cópia da base SQLite fica protegida com AES-GCM e a chave guardada no SecureStore do LAB. Só existe uma cópia por perfil. Restaurar substitui os dados locais de compras e inventário, mantendo o registo de atividade separado.
 - Finanças não contém contas reais. Confirmar o bloqueio ao mudar de separador, após 120 segundos sem atividade e ao sair da aplicação. Em Mais, verificar os últimos eventos locais.
 - O ensaio PGlite continua independente. Não aplicar db/access.sql ao projeto ff-apps.
+
+## Fase 1.1 · App Framework 0.5.0
+
+O LAB usa dependências privadas exatas do GitHub Packages. Para instalar, autorizar a leitura dos pacotes core, http, auth, auth-expo, workspace e sync no repositório consumidor. Configurar a autenticação local do npm fora do Git. O token de Actions só é necessário durante npm ci. Evitar caches públicos com pacotes privados.
+
+- auth-expo e auth tratam do PKCE Google, validação do retorno, SecureStore, renovação de sessão e encerramento local. http valida a origem. A migração da sessão 0.1.3 ocorre após desbloqueio e confirma a leitura antes de remover a entrada antiga.
+- core coordena a inicialização e invalida tentativas antigas. workspace limita o acesso ao período em que a casa está aberta. O backend continua a resolver e autorizar a única casa da conta em cada pedido.
+- sync coordena leituras e valida revisões. O LAB mantém o SQLite e a lógica de inventário, a associação de códigos de barras, o controlo de concorrência das escritas e as escolhas de resolução de conflitos.
+- A biometria do Android e a entrega Expo Updates continuam nos adaptadores do LAB. Não há migração de dados no servidor nem atualização de dependências nativas nesta fase.
+
+Para entregas seguintes manter os pacotes privados, validar instalação limpa e alterar release-ota.txt apenas na revisão testada. Uma entrega de um bundle Hermes previamente compilado e validado não substitui o ensaio de instalação do consumidor no GitHub.
