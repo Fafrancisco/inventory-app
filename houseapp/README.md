@@ -1,4 +1,17 @@
-# A Minha Casa · Fase 1
+# A Minha Casa · LAB 0.1.4
+
+## Bancos e dispositivos · Protocolo v2
+
+Instala o APK ARM64 0.1.4 sobre a versão 0.1.3, sem remover a aplicação. O novo módulo nativo usa Android Keystore com biometria forte por pedido (Android 11 ou superior). O runtime OTA passa a house-lab-014. A versão 0.1.3 não consegue autorizar pedidos bancários v2.
+
+O serviço independente é mantido em [banking-service](https://github.com/Fafrancisco/banking-service). O diretório banking deste repositório documenta o protótipo v1 descontinuado e serve apenas para testes históricos. Não o publiques nem uses as chaves do protótipo.
+
+- Em Finanças → Bancos, identifica o dispositivo principal e segue o guia do conector. Usa um autenticador independente e guarda o código de recuperação fora do telemóvel. Confirma o plano gratuito e usa apenas contas próprias em modo restrito AIS.
+- Num segundo dispositivo entra no mesmo perfil Google e pede o registo com o código do autenticador. Em dez minutos verifica os pedidos no principal, compara o identificador completo e aprova com biometria. No segundo toca em Verificar acesso. É necessário verificar manualmente os pedidos.
+- Testa a revogação individual, o bloqueio geral, a opção de recuperação e a saída durante uma confirmação antes de associares bancos reais. Recuperar retira acesso a todas as chaves anteriores, consome o código de recuperação e requer um novo código do autenticador para reabrir as consultas.
+- O cliente usa a sessão da app-framework, o ciclo de vida do workspace e o cliente HTTP da framework. O Worker confirma as assinaturas e o identificador de perfil. Não recebe o token do Supabase. O cliente oficial exige biometria. Não há atestação remota do hardware. Saldos e movimentos do conector só ficam na memória do ecrã. O bloqueio não apaga informação já apresentada noutro dispositivo nem cancela consentimentos no banco.
+
+## Histórico das fases anteriores
 
 Aplicação Android de laboratório separada da Inventory App. O modo de demonstração e cada conta da casa utilizam bases SQLite separadas. O catálogo de códigos de barras pode consultar o Open Food Facts. Não introduzir dados bancários nem credenciais de serviço.
 

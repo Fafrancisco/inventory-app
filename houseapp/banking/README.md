@@ -1,3 +1,5 @@
+> **Histórico · v1 descontinuada**. Não instalar. O LAB 0.1.4 usa o [conector v2](https://github.com/Fafrancisco/banking-service).
+
 # Bancos pessoais · A Minha Casa LAB
 
 **Para experimentar já**, abre Finanças → Bancos → Ver demonstração. No perfil de demonstração os três exemplos aparecem diretamente. Não precisas de criar contas para esta opção.
