@@ -52,3 +52,61 @@ test('LAB refuses to load another project, runtime or channel', () => {
     );
   }
 });
+
+import { checkAndroid } from '../scripts/compatibility.mjs';
+import { createScopedCache } from '@fafrancisco/storage';
+import { memoryStorage, deferred } from '@fafrancisco/testing';
+test('release rejects native module drift and mismatched Expo identities', () => {
+  const app = JSON.parse(readFileSync('app.json', 'utf8')).expo;
+  const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+  assert.equal(checkAndroid(app, lock).channel, 'lab');
+  assert.throws(() => checkAndroid({ ...app, runtimeVersion: 'wrong' }, lock));
+  assert.throws(() =>
+    checkAndroid({ ...app, android: { package: 'pt.example.live' } }, lock),
+  );
+  lock.packages['node_modules/react-native'].version = '0.88.1';
+  assert.throws(() => checkAndroid(app, lock), /fingerprint/);
+});
+test('disposable counts are isolated, expire, and cannot return after logout', async () => {
+  const storage = memoryStorage();
+  const controller = new AbortController();
+  let now = 1;
+  const cache = (userId) =>
+    createScopedCache({
+      storage,
+      lease: {
+        scope: {
+          userId,
+          workspaceId: 'house_lab',
+          appId: 'pt.fafrancisco.houseapp.lab',
+          environment: 'staging',
+        },
+        isCurrent: () => true,
+        signal: controller.signal,
+      },
+      purpose: 'inventory-counts',
+      schema: 1,
+      ttlMs: 300000,
+      now: () => now,
+      decode: (x) => x,
+    });
+  const first = cache('first');
+  await first.write([1, 2]);
+  assert.equal((await cache('other').read()).reason, 'empty');
+  assert.deepEqual((await first.read()).value, [1, 2]);
+  now += 300000;
+  assert.equal((await first.read()).reason, 'expired');
+  const pause = deferred(),
+    started = deferred(),
+    read = storage.read;
+  storage.read = async (key) => {
+    started.resolve();
+    await pause.promise;
+    return read(key);
+  };
+  const late = first.read();
+  await started.promise;
+  controller.abort();
+  pause.resolve();
+  assert.equal((await late).reason, 'stale');
+});

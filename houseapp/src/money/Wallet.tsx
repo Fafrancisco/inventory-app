@@ -1,3 +1,4 @@
+import { UI } from '../controls';
 import { useEffect, useRef, useState, useMemo } from 'react';
 import {
   StyleSheet,
@@ -98,19 +99,15 @@ function Field({
   amount?: boolean;
 }) {
   return (
-    <View style={{ gap: 5 }}>
-      <Text style={s.label}>{label}</Text>
-      <TextInput
-        style={s.input}
-        accessibilityLabel={label}
-        autoCorrect={false}
-        autoComplete="off"
-        keyboardType={amount ? 'decimal-pad' : 'default'}
-        value={value}
-        onChangeText={set}
-        maxLength={160}
-      />
-    </View>
+    <UI.Field
+      label={label}
+      autoCorrect={false}
+      autoComplete="off"
+      keyboardType={amount ? 'decimal-pad' : 'default'}
+      value={value}
+      onChangeText={set}
+      maxLength={160}
+    />
   );
 }
 const pages = ['Resumo', 'Contas', 'Movimentos', 'Extratos', 'Histórico'];
@@ -236,16 +233,26 @@ export function Wallet({ lock }: { lock: () => void }) {
         setReady(true);
         fail(false);
         setLast(stamp(new Date().toISOString()));
-        if (op || uncertain || (!demo && reply.events.length && local > 0)) {
+        const recovered = 'recovered' in reply ? reply.recovered : undefined;
+        if (
+          recovered ||
+          op ||
+          uncertain ||
+          (!demo && reply.events.length && local > 0)
+        ) {
           go('Histórico');
           msg(
-            uncertain
-              ? 'Confirma o histórico antes de repetir a operação.'
-              : op && reply.saved
-                ? 'Guardado.'
-                : op
-                  ? 'Outro dispositivo alterou os dados. Revê o histórico e volta a tentar.'
-                  : 'Chegaram alterações de outro dispositivo. Confirma o histórico.',
+            recovered
+              ? recovered === 'applied'
+                ? 'O pedido anterior foi guardado. Confirma o histórico.'
+                : 'O pedido anterior ficou sem efeito. Revê os dados antes de voltar a guardar.'
+              : uncertain
+                ? 'Confirma o histórico antes de repetir a operação.'
+                : op && reply.saved
+                  ? 'Guardado.'
+                  : op
+                    ? 'Outro dispositivo alterou os dados. Revê o histórico e volta a tentar.'
+                    : 'Chegaram alterações de outro dispositivo. Confirma o histórico.',
           );
           uncertain = false;
         }
@@ -534,18 +541,10 @@ export function Wallet({ lock }: { lock: () => void }) {
                         <Text style={[s.label, { flex: 1 }]}>{label}</Text>
                         <Text style={s.label}>{euro(n)}</Text>
                       </View>
-                      <View
-                        style={{ backgroundColor: c.soft, borderRadius: 6 }}
-                      >
-                        <View
-                          style={{
-                            width: ((100 * n) / expenses + '%') as `${number}%`,
-                            height: 8,
-                            backgroundColor: c.primary,
-                            borderRadius: 6,
-                          }}
-                        />
-                      </View>
+                      <UI.ProgressBar
+                        value={(100 * n) / expenses}
+                        label={label}
+                      />
                     </Pressable>
                   ))}
                   <Text style={t.small}>

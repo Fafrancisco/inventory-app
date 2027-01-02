@@ -1,10 +1,13 @@
+import { UI } from '../controls';
+import { currentWorkspace } from '../google';
+import { summary } from '../counts';
 import { useRevision } from '../refresh';
 import { Account } from '../access';
 import { profile } from '../profile';
 import mark from '../../lab.png';
 import { router, useFocusEffect } from 'expo-router';
 import { useState, useCallback } from 'react';
-import { Image, Text, Pressable, ScrollView, View } from 'react-native';
+import { Image, Text, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import {
@@ -19,8 +22,12 @@ import { s } from '../inventory/theme';
 export default function Home() {
   const revision = useRevision();
   const [counts, setCounts] = useState<number[]>([]);
+  const [cached, setCached] = useState(false);
   useFocusEffect(
     useCallback(() => {
+      let active = true;
+      const lease = currentWorkspace();
+      setCached(false);
       try {
         initialize();
         initializeScannedProducts();
@@ -34,10 +41,28 @@ export default function Home() {
             (needsShopping(i) &&
               !(i.unit === 'un' && manual.has(normalize(i.name)))),
         );
-        setCounts([items.filter((i) => !i.planned).length, listed.length]);
+        const result = [items.filter((i) => !i.planned).length, listed.length];
+        setCounts(result);
+        if (lease)
+          void summary(lease)
+            .then((c) => c.write(result))
+            .catch(() => {});
       } catch {
         setCounts([]);
+        if (lease)
+          void summary(lease)
+            .then((c) => c.read())
+            .then((hit) => {
+              if (active && lease.isCurrent() && hit.kind === 'hit') {
+                setCounts(hit.value);
+                setCached(true);
+              }
+            })
+            .catch(() => {});
       }
+      return () => {
+        active = false;
+      };
     }, [revision]),
   );
   const links = [
@@ -68,11 +93,16 @@ export default function Home() {
           </Text>
         </View>
         <Account />
-        <Text style={s.heading}>A tua casa</Text>
+        <UI.ScreenHeader title="A tua casa" />
+        {cached && (
+          <Text style={s.small}>
+            Contagens guardadas há menos de 5 minutos.
+          </Text>
+        )}
         {links.map(([href, title, icon, color], i) => (
-          <Pressable
+          <UI.Card
             key={href}
-            accessibilityRole="button"
+            label={title + (i < 2 && counts.length ? ', ' + counts[i] : '')}
             onPress={() => router.navigate(href)}
             style={{
               flexDirection: 'row',
@@ -95,7 +125,7 @@ export default function Home() {
               </Text>
             </View>
             <Icon name="chevron-right" size={22} color={color} />
-          </Pressable>
+          </UI.Card>
         ))}
         <Text style={s.small}>
           As alterações não são enviadas para a Inventory App nem para bancos.

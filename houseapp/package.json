@@ -6,8 +6,12 @@
     "@expo/vector-icons": "^15.0.2",
     "@fafrancisco/auth": "0.5.0",
     "@fafrancisco/auth-expo": "0.5.0",
+    "@fafrancisco/commands": "0.5.0",
     "@fafrancisco/core": "0.5.0",
+    "@fafrancisco/http": "0.5.0",
+    "@fafrancisco/storage": "0.5.0",
     "@fafrancisco/sync": "0.5.0",
+    "@fafrancisco/ui-native": "0.5.0",
     "@fafrancisco/workspace": "0.5.0",
     "@supabase/supabase-js": "2.120.0",
     "@xmldom/xmldom": "0.8.15",
@@ -38,6 +42,9 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.4",
+    "@fafrancisco/config": "0.5.0",
+    "@fafrancisco/release": "0.5.0",
+    "@fafrancisco/testing": "0.5.0",
     "@types/react": "~19.3.0",
     "eslint": "^9.39.1",
     "typescript": "~6.0.3",
@@ -48,8 +55,13 @@
     "start": "expo start",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test --test-concurrency=1 tests/*.test.mjs",
-    "lint": "eslint src/app src/money src/google.ts src/security.ts src/section.tsx",
+    "lint": "eslint src/app src/controls.tsx src/counts.ts src/device.ts src/access.tsx src/updates.tsx src/money src/google.ts src/security.ts src/section.tsx",
     "check": "npm run prepare && npm run typecheck && npm run lint && npm test"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "@fafrancisco/ui-native@0.5.0": {
+      "react-native": "$react-native"
+    }
+  }
 }

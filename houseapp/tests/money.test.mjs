@@ -32,6 +32,15 @@ test('LAB finance requires an explicit grant and valid session, serializes write
       }),
     ]);
   };
+  await db.exec(await readFile('db/house_lab_receipts.sql', 'utf8'));
+  const send = async (expected, payload, key) =>
+    (
+      await db.query('select public.house_lab_finance_command($1,$2,$3) s', [
+        expected,
+        payload,
+        id(key),
+      ])
+    ).rows[0].s;
   const sync = async (expected = 0, payload = null) =>
     (
       await db.query('select public.house_lab_finance($1,$2) s', [
@@ -67,6 +76,15 @@ test('LAB finance requires an explicit grant and valid session, serializes write
   assert.equal((await sync(2)).events.length, 0);
   assert.equal((await sync(2, { kind: 'undo', target: 2 })).saved, true);
   assert.equal((await sync()).events.length, 3);
+  assert.equal((await send(3, batch, 7)).outcome, 'applied-status');
+  assert.equal((await send(4, batch, 7)).rev, 4);
+  assert.equal((await send(4, null, 7)).outcome, 'applied-status');
+  assert.equal((await send(4, null, 8)).outcome, 'cancelled');
+  assert.equal((await send(4, batch, 8)).rev, 4);
+  assert.equal((await send(3, batch, 9)).outcome, 'rejected');
+  assert.equal((await send(4, batch, 9)).rev, 4);
+  await assert.rejects(db.exec('select * from house_lab.finance_receipts'));
+
   await db.exec(
     `reset role; delete from auth.sessions where user_id='${id(1)}'; update house_lab.finance_grants set enabled=false;`,
   );
@@ -75,6 +93,7 @@ test('LAB finance requires an explicit grant and valid session, serializes write
   await db.exec('reset role;update house_lab.finance_grants set enabled=true');
   await auth(1);
   await assert.rejects(sync(), /Access denied/);
+  await assert.rejects(send(4, null, 7), /Access denied/);
   await db.exec('reset role');
   assert.equal(
     (await db.query('select * from public.inventory_items')).rows[0].id,

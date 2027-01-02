@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from 'react';
 import { AppState, Text, View } from 'react-native';
 import { useFocusEffect, useIsFocused } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as LocalAuth from 'expo-local-authentication';
+import { verifyDevice } from '../device';
 import { usePreventScreenCapture } from 'expo-screen-capture';
 import { Button } from '../inventory/ui';
 import { s } from '../inventory/theme';
@@ -48,20 +48,9 @@ function Protected() {
     setBusy(true);
     setError('');
     const id = ++attempt.current;
-    const ok = await gate.unlock(async () => {
-      if (
-        (await LocalAuth.getEnrolledLevelAsync()) ===
-        LocalAuth.SecurityLevel.NONE
-      )
-        return false;
-      const result = await LocalAuth.authenticateAsync({
-        promptMessage: 'Desbloquear Finanças · LAB',
-        biometricsSecurityLevel: 'strong',
-        disableDeviceFallback: false,
-        cancelLabel: 'Cancelar',
-      });
-      return result.success && AppState.currentState === 'active';
-    });
+    const ok = await gate.unlock(() =>
+      verifyDevice('Desbloquear Finanças · LAB'),
+    );
     if (id !== attempt.current) return;
     setBusy(false);
     setOpen(ok);

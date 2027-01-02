@@ -17,8 +17,13 @@ import { authNamespace, scopedAuthStorage } from '@fafrancisco/auth';
 import { singleFlight } from '@fafrancisco/core';
 import { createWorkspaceController } from '@fafrancisco/workspace';
 import { createSnapshotSync, compareRevision } from '@fafrancisco/sync';
+import {
+  createCommandManager,
+  singleRuntimeJournal,
+} from '@fafrancisco/commands';
+import { validateOrigin } from '@fafrancisco/http';
 import type { Data } from './merge';
-const url = 'https://bntauimvpstjzdroxfwg.supabase.co';
+const url = validateOrigin('https://bntauimvpstjzdroxfwg.supabase.co');
 const key = 'sb_publishable_T1dFMGG_PU9OQFkjfygXhA_8dd1xZKU';
 const identity = {
   appId: 'pt.fafrancisco.houseapp.lab',
@@ -134,13 +139,13 @@ async function rpc(
   return data as Reply;
 }
 const house = 'house_lab';
-let financeLease: import('@fafrancisco/workspace').WorkspaceLease | undefined;
+let houseLease: import('@fafrancisco/workspace').WorkspaceLease | undefined;
 let dispose: (() => void) | undefined;
 let transport:
   | ((rev: number | null, payload: Data | null) => Promise<Reply>)
   | undefined;
 export function closeHouse() {
-  financeLease = undefined;
+  houseLease = undefined;
   dispose?.();
   dispose = undefined;
   transport = undefined;
@@ -178,7 +183,7 @@ export async function openHouse() {
     controller.dispose();
     throw Error('access');
   }
-  financeLease = lease;
+  houseLease = lease;
   let expected: number | null = null;
   const reads = createSnapshotSync<Reply>({
     lease,
@@ -237,10 +242,21 @@ export async function request(
 }
 
 import type { Event as MoneyEvent, Op } from './money/book';
-type ChangeSet = { rev: number; saved: boolean; events: MoneyEvent[] };
+export function currentWorkspace() {
+  return houseLease?.isCurrent() ? houseLease : undefined;
+}
+const journal = singleRuntimeJournal(secureStorage(SecureStore));
+type ChangeSet = {
+  requestId?: string;
+  outcome?: string;
+  recovered?: string;
+  rev: number;
+  saved: boolean;
+  events: MoneyEvent[];
+};
 // The financial cursor and the lifetime of the screen are independent of inventory.
 export function openLedger(uid: string) {
-  const lease = financeLease,
+  const lease = houseLease,
     auth = active;
   if (!auth || !lease?.isCurrent() || lease.scope.userId !== uid)
     throw Error('access');
@@ -248,7 +264,11 @@ export function openLedger(uid: string) {
   const lifetime = new AbortController();
   const stop = () => lifetime.abort();
   lease.signal.addEventListener('abort', stop);
-  async function call(payload: Op | null, signal: AbortSignal) {
+  async function call(
+    payload: Op | null,
+    signal: AbortSignal,
+    requestId?: string,
+  ) {
     if (
       !lease?.isCurrent() ||
       !auth ||
@@ -257,7 +277,11 @@ export function openLedger(uid: string) {
     )
       throw Error('access');
     const { data, error, status } = await auth.client
-      .rpc('house_lab_finance', { expected: cursor, payload })
+      .rpc(requestId ? 'house_lab_finance_command' : 'house_lab_finance', {
+        expected: cursor,
+        payload,
+        ...(requestId ? { request_id: requestId } : {}),
+      })
       .abortSignal(signal);
     if (
       status === 401 ||
@@ -281,6 +305,83 @@ export function openLedger(uid: string) {
       throw Error('sync');
     return data as ChangeSet;
   }
+
+  // Journal the intent ID only. A lost response must never replay a statement.
+  let intent: Op | null = null,
+    response: ChangeSet | undefined,
+    denied = false;
+  async function dispatch(
+    { requestId }: { requestId: string },
+    signal: AbortSignal,
+  ) {
+    try {
+      const reply = await call(intent, signal, requestId);
+      if (signal.aborted || reply.requestId !== requestId) return;
+      response = reply;
+      if (reply.outcome === 'applied-status')
+        return { requestId, kind: 'applied', result: true };
+      if (reply.outcome === 'rejected' && intent)
+        return { requestId, kind: 'rejected', code: 'conflict' };
+      if (
+        !intent &&
+        (reply.outcome === 'cancelled' || reply.outcome === 'rejected')
+      )
+        return { requestId, kind: 'cancelled' };
+    } catch (e) {
+      if (e instanceof Error && e.message === 'access') denied = true;
+      throw e;
+    }
+  }
+  const manager = createCommandManager({
+    scope: lease.scope,
+    session: {
+      userId: uid,
+      workspaceId: lease.scope.workspaceId,
+      isCurrent: lease.isCurrent,
+      signal: lifetime.signal,
+    },
+    lane: 'finance',
+    journal,
+    newId: () => Crypto.randomUUID(),
+    contracts: {
+      save: {
+        v1: {
+          retrySafe: false,
+          validatePayload: (v) => v === null,
+          validateResult: (v) => v === true,
+          submit: dispatch,
+          reconcile: dispatch,
+        },
+      },
+    },
+  });
+  async function settle(op: Op | null) {
+    denied = false;
+    response = undefined;
+    const pending = await manager.inspect();
+    if (pending && !pending.attempts) {
+      await manager.discardUnsent(pending.command.requestId);
+      return 'cancelled';
+    }
+    if (!pending && !op) return;
+    intent = pending ? null : op;
+    try {
+      const id =
+        pending?.command.requestId ??
+        (await manager.enqueue('save', 'v1', null)).command.requestId;
+      const result = pending
+        ? await manager.reconcile(id)
+        : await manager.submit(id);
+      if (result.status !== 'terminal') throw Error(denied ? 'access' : 'sync');
+      await manager.acknowledge(id);
+      if (pending)
+        return result.entry.receipt?.kind === 'applied'
+          ? 'applied'
+          : 'cancelled';
+    } finally {
+      intent = null;
+    }
+  }
   const reads = createSnapshotSync<ChangeSet>({
     lease,
     load: async (workspaceId, signal) => {
@@ -302,10 +403,13 @@ export function openLedger(uid: string) {
       lease.signal.removeEventListener('abort', stop);
     },
     async run(op: Op | null) {
+      if (!lease.isCurrent() || lifetime.signal.aborted) throw Error('access');
       let reply: ChangeSet;
-      if (op)
-        reply = await timed((signal) => call(op, signal), lifetime.signal);
-      else {
+      const recovered = await settle(op);
+      if (op && !recovered) {
+        if (!response) throw Error('sync');
+        reply = response;
+      } else {
         await reads.refresh();
         const state = reads.getState();
         if (state.kind !== 'ready')
@@ -316,7 +420,8 @@ export function openLedger(uid: string) {
       }
       if (!lease.isCurrent() || lifetime.signal.aborted) throw Error('access');
       cursor = reply.rev;
-      return reply;
+      response = undefined;
+      return { ...reply, recovered };
     },
   };
 }

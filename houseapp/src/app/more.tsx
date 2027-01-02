@@ -4,7 +4,7 @@ import { useState, useCallback, useRef } from 'react';
 import { Alert, AppState, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
-import * as LocalAuth from 'expo-local-authentication';
+import { verifyDevice } from '../device';
 import { Section } from '../section';
 import {
   history,
@@ -47,12 +47,7 @@ export default function Screen() {
     try {
       if (task === 'seed') examples();
       else {
-        const result = await LocalAuth.authenticateAsync({
-          promptMessage: 'Confirmar operação · LAB',
-          biometricsSecurityLevel: 'strong',
-          disableDeviceFallback: false,
-        });
-        if (!result.success || !valid()) {
+        if (!(await verifyDevice('Confirmar operação · LAB')) || !valid()) {
           record('Operação cancelada');
           setStatus('Operação cancelada.');
           return;
@@ -82,7 +77,7 @@ export default function Screen() {
       <ScrollView contentContainerStyle={s.content}>
         <Text style={s.title}>Mais</Text>
         <Text style={s.label}>
-          A Minha Casa · LAB 0.1.3 · Framework 0.5.0 · Fase 2
+          A Minha Casa · LAB 0.1.3 · Framework 0.5.0 · Fase 2.1
         </Text>
         <LabUpdates />
         <Button

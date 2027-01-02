@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { ActivityIndicator, Alert, AppState, Text, View } from 'react-native';
-import * as LocalAuth from 'expo-local-authentication';
+import { verifyDevice } from './device';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   hasSession,
@@ -76,20 +76,9 @@ export function Profiles({ children }: { children: ReactNode }) {
     move('busy');
     setError('');
     try {
-      if (
-        (await LocalAuth.getEnrolledLevelAsync()) ===
-        LocalAuth.SecurityLevel.NONE
-      )
-        throw Error('lock');
-      const result = await LocalAuth.authenticateAsync({
-        promptMessage: 'Desbloquear A Minha Casa · LAB',
-        biometricsSecurityLevel: 'strong',
-        disableDeviceFallback: false,
-        cancelLabel: 'Cancelar',
-      });
+      const verified = await verifyDevice('Desbloquear A Minha Casa · LAB');
       if (!generation.isCurrent(id)) return;
-      if (!result.success || AppState.currentState !== 'active')
-        throw Error('lock');
+      if (!verified || AppState.currentState !== 'active') throw Error('lock');
       if (fresh) await signInWithGoogle();
       if (!generation.isCurrent(id)) return;
       const epoch = background.current;

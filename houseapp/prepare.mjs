@@ -1,3 +1,4 @@
+import { checkAndroid } from './scripts/compatibility.mjs';
 // Materialize the local-only dependency graph at install time. Never ship
 // a second maintained copy, a mobile .env, a remote adapter or production credentials.
 import {
@@ -33,6 +34,7 @@ for (const k of Object.keys(process.env)) {
   if (/^EXPO_PUBLIC_.*(SUPABASE|API_URL|PRODUCTION)/.test(k))
     throw Error('Remove remote settings before running LAB.');
 }
+checkAndroid(config, JSON.parse(readFileSync('package-lock.json', 'utf8')));
 const out = 'src/inventory';
 rmSync(out, { force: true, recursive: true });
 mkdirSync(out, { recursive: true });
@@ -49,6 +51,16 @@ function include(name) {
   const source = readFileSync('../mobile/src/' + file, 'utf8');
   assert(!/EXPO_PUBLIC_|supabase-js|\.\.\//.test(source), name);
   let output = source;
+  if (name === 'ui') {
+    const pantry = source.indexOf('export function Pantry()');
+    assert(pantry > 0);
+    output = `import {View} from 'react-native';
+import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
+import { theme as c } from './theme';
+export {Icon};
+export {Button,Tool,Field,ErrorText} from '../controls';
+${source.slice(pantry)}`;
+  }
   if (name === 'storage') {
     const original =
       "const database = SQLite.openDatabaseSync('inventory-local.db');";

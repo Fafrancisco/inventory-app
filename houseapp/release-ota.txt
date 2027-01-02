@@ -1,1 +1,1 @@
-0.1.3 · OTA 5 · Fase 2 · PDF de texto e recursos de página
+0.1.3 · OTA 6 · Fase 2.1 · App Framework 0.5.0

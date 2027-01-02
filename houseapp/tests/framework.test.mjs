@@ -4,11 +4,21 @@ import test from 'node:test';
 import fs from 'node:fs';
 import ts from 'typescript';
 const ports = {};
-for (const name of ['core', 'auth', 'auth-expo', 'workspace', 'sync']) {
+for (const name of [
+  'commands',
+  'http',
+  'core',
+  'auth',
+  'auth-expo',
+  'workspace',
+  'sync',
+]) {
   const key = '@fafrancisco/' + name;
   ports[key] = await import(key);
 }
 let financeRevision = 0;
+const ledger = [],
+  receipts = new Set();
 let revision = 3;
 const js = ts.transpileModule(fs.readFileSync('src/google.ts', 'utf8'), {
   compilerOptions: {
@@ -47,15 +57,28 @@ const fakeFetch = async (input, init) => {
     new Headers(init.headers).get('authorization'),
     'Bearer test-session',
   );
-  if (url.pathname === '/rest/v1/rpc/house_lab_finance') {
+  if (
+    url.pathname === '/rest/v1/rpc/house_lab_finance_command' ||
+    url.pathname === '/rest/v1/rpc/house_lab_finance'
+  ) {
+    const { request_id } = JSON.parse(init.body);
+
     const { expected, payload } = JSON.parse(init.body);
-    assert.equal(expected, payload ? 0 : financeRevision);
-    if (payload) financeRevision++;
+    if (payload) {
+      assert.ok(request_id);
+      assert.equal(expected, financeRevision);
+      ledger.push({ id: ++financeRevision, op: payload });
+      receipts.add(request_id);
+      if (financeRevision === 2) return new Response('lost', { status: 500 });
+    } else if (request_id) assert.ok(receipts.has(request_id));
+
     return send({
       uid: id,
       rev: financeRevision,
+      requestId: request_id,
+      outcome: request_id ? 'applied-status' : undefined,
       saved: !!payload,
-      events: payload ? [{ id: 1, op: payload }] : [],
+      events: ledger.slice(expected),
     });
   }
   if (url.pathname === '/rest/v1/rpc/house_lab_sync')
@@ -65,6 +88,7 @@ const fakeFetch = async (input, init) => {
 };
 const values = new Map();
 const mock = (name) => {
+  if (name === 'expo-crypto') return { randomUUID: () => crypto.randomUUID() };
   if (name === 'react-native')
     return {
       AppState: {
@@ -139,6 +163,21 @@ test('real framework + Supabase SDK with simulated Android, OAuth and RPC', asyn
     true,
   );
   assert.equal((await port.run(null)).rev, 1);
+  await assert.rejects(
+    port.run({ kind: 'account', name: 'Private sample', opening: 350 }),
+    /sync/,
+  );
+  assert.equal(
+    [...values.values()].some((x) => x.includes('Private sample')),
+    false,
+  );
+  port.dispose();
+  const restored = first.openLedger(id);
+  const resolved = await restored.run(null);
+  assert.equal(resolved.recovered, 'applied');
+  assert.equal(resolved.events.length, 2);
+  assert.equal(financeRevision, 2);
+  restored.dispose();
   revision = 2;
   await assert.rejects(first.request(3, null), /sync|stale/);
   revision = 4;
