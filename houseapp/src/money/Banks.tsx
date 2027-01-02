@@ -1,3 +1,5 @@
+import { Choices, Computer } from './Authorization';
+import { desktopInfo, launch, type Desktop } from './authorize';
 import { pending as pendingFile } from './picker';
 import { BankRows, BalanceInfo } from './BankRows';
 import { restore, purgeBanks } from './bankMemory';
@@ -34,6 +36,7 @@ const causes: Record<Rejection, string> = {
 };
 const device = secureStorage(SecureStore);
 const messages: Record<string, string> = {
+  browser: 'Não foi possível abrir o navegador. Tenta pelo computador.',
   budget: 'Algumas contas precisam de uma consulta manual.',
   unregistered: 'Este dispositivo ainda não está associado ou foi revogado.',
   device:
@@ -148,6 +151,7 @@ export function Banks({ uid }: { uid: string }) {
     [message, say] = useState(''),
     [busy, wait] = useState(false),
     [selected, select] = useState<Bank | null>(null);
+  const [pc, setPC] = useState<Desktop | null>(null);
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [clock, now] = useState(Date.now);
   useEffect(() => {
@@ -166,6 +170,7 @@ export function Banks({ uid }: { uid: string }) {
   const alive = () =>
     !task.current.signal.aborted && currentWorkspace()?.scope.userId === uid;
   function clear() {
+    setPC(null);
     setTicket(null);
     setPanel(null);
     select(null);
@@ -186,6 +191,7 @@ export function Banks({ uid }: { uid: string }) {
           problem?: string;
           security?: Security;
           link?: string;
+          desktop?: unknown;
         };
         if (
           action === 'enroll' &&
@@ -204,7 +210,16 @@ export function Banks({ uid }: { uid: string }) {
           throw Error();
         return {
           security: r.security,
-          value: decode(raw),
+          value:
+            action === 'connect' && args.route === 'desktop'
+              ? undefined
+              : decode(raw),
+          desktop:
+            action === 'connect' && args.route === 'desktop'
+              ? desktopInfo(r.desktop, args.bank)
+              : action === 'open' && r.desktop
+                ? desktopInfo(r.desktop)
+                : null,
           notice: r.notice,
           pushToken: r.pushToken,
         };
@@ -231,7 +246,7 @@ export function Banks({ uid }: { uid: string }) {
     }
     if (response.problem) throw Error(response.problem);
     const state = response.security;
-    if (!state || !response.value) throw Error('access');
+    if (!state || (!response.value && !response.desktop)) throw Error('access');
     now(Date.now());
     setTicket(null);
     if (
@@ -260,8 +275,12 @@ export function Banks({ uid }: { uid: string }) {
       clear();
       return;
     }
+    if (action === 'connect' || action === 'open' || action === 'cancelPC')
+      setPC(response.desktop ?? null);
+    if (action === 'connect' && response.desktop) return;
+    if (!response.value) throw Error('provider');
     if (response.value.link && action === 'connect') {
-      await Linking.openURL(response.value.link);
+      await launch(response.value.link, args.route);
       return;
     }
     const p = response.value.panel;
@@ -402,7 +421,7 @@ export function Banks({ uid }: { uid: string }) {
       {!demo && (
         <Button
           secondary
-          disabled={busy}
+          disabled={busy || !!pc}
           label={preview ? 'Voltar à área pessoal' : 'Ver demonstração'}
           onPress={() => {
             show(!preview);
@@ -553,23 +572,34 @@ export function Banks({ uid }: { uid: string }) {
                   Títulos e carteira ficam de fora.
                 </Text>
               )}
-              {!preview && setup && !x && supported && (
-                <Button
-                  disabled={busy}
-                  label={'Autorizar consulta · ' + bank}
-                  onPress={() =>
-                    Alert.alert(
-                      bank,
-                      'Autorizar a leitura de saldos e movimentos de contas próprias até 90 dias? Os resultados ficam apenas neste ecrã. Não são enviados dados para o inventário.',
-                      [
-                        { text: 'Agora não' },
-                        {
-                          text: 'Continuar',
-                          onPress: () => query('connect', bank),
-                        },
-                      ],
+              {!preview && setup && !x && supported && !pc && (
+                <Choices
+                  bank={bank}
+                  busy={busy}
+                  start={(route) =>
+                    void run(() => request('connect', { bank, route }))
+                  }
+                />
+              )}
+              {!preview && setup && pc && pc.bank === bank && (
+                <Computer
+                  key={pc.watch}
+                  session={pc}
+                  busy={busy}
+                  cancel={() =>
+                    void run(() =>
+                      request('cancelPC', { bank, ticket: pc.watch }),
                     )
                   }
+                  finish={(ok) => {
+                    if (!alive() || working.current) return;
+                    setPC(null);
+                    if (ok) void run(() => request('open', {}));
+                    else
+                      say(
+                        'O pedido terminou sem confirmação. Volta a abrir Bancos para verificar a ligação ou inicia um novo pedido.',
+                      );
+                  }}
                 />
               )}
               {x && (

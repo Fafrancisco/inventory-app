@@ -9,6 +9,7 @@ export const endpoint =
   'https://banking-service-lab.filipealexandrefrancisco.workers.dev';
 type Command =
   | Action
+  | 'cancelPC'
   | 'open'
   | 'pushOn'
   | 'pushOff'
@@ -20,6 +21,7 @@ type Command =
   | 'resume'
   | 'deny';
 type Args = {
+  route?: import('./authorize').Route;
   ticket?: string;
   bank?: Bank;
   otp?: string;
@@ -44,6 +46,7 @@ const titles: Record<Command, string> = {
   status: 'Consultar ligações e dispositivos',
   catalogue: 'Validar catálogo de bancos',
   connect: 'Iniciar autorização de leitura',
+  cancelPC: 'Cancelar ligação no computador',
   refresh: 'Ler saldo e movimentos',
   revoke: 'Revogar acesso ao banco',
   enroll: 'Registar este dispositivo',
@@ -112,6 +115,12 @@ export async function sendSigned<T>(
       user,
       proof,
       titles[action] +
+        (action === 'connect' && args.route
+          ? ' · ' +
+            { app: 'App', browser: 'Navegador', desktop: 'Computador' }[
+              args.route
+            ]
+          : '') +
         (args.bank
           ? ' · ' + args.bank
           : args.ticket

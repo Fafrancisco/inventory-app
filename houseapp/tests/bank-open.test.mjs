@@ -161,3 +161,64 @@ test('manual button ignores legacy counters and automatic schedule, honours only
   assert.equal(ais.manualDeadline({ next, autoNext: 0 }), next);
   assert.equal(ais.manualDeadline({ next: NaN, autoNext: 0 }), 0);
 });
+test('mobile app and browser use distinct launchers; desktop and unexpected origins never launch on phone', async () => {
+  const calls = [];
+  const { launch } = load('authorize.ts', {
+    './ais': ais,
+    'react-native': {
+      Linking: { openURL: async (url) => calls.push(['app', url]) },
+    },
+    'expo-web-browser': {
+      openBrowserAsync: async (url) => {
+        calls.push(['browser', url]);
+        return { type: 'opened' };
+      },
+    },
+  });
+  const url = 'https://auth.enablebanking.com/ais/start';
+  await launch(url, 'app');
+  await launch(url, 'browser');
+  await assert.rejects(launch(url, 'desktop'));
+  await assert.rejects(launch('https://example.com/ais/start', 'browser'));
+  assert.deepEqual(calls, [
+    ['app', url],
+    ['browser', url],
+  ]);
+});
+test('PC status uses a separate opaque token, validates bank and never requests account data', async () => {
+  const d = {
+    watch: 'a'.repeat(64),
+    bank: 'Bankinter',
+    code: 'ABCDEFGH2345',
+    expires: Date.now() + 180000,
+    until: 0,
+  };
+  d.until = d.expires + 420000;
+  let phase = 'waiting';
+  const { desktopInfo, checkPhase } = load('authorize.ts', {
+    './ais': ais,
+    './device': { endpoint: 'https://test.workers.dev' },
+    '@fafrancisco/http': {
+      createHttpClient: () => ({
+        request: async ({ path, method, body, decode }) => {
+          assert.equal(path, '/pc/state');
+          assert.equal(method, 'POST');
+          assert.deepEqual(Object.keys(body), ['watch']);
+          assert.equal(body.watch, d.watch);
+          return { ok: true, value: decode({ phase }) };
+        },
+      }),
+    },
+  });
+  assert.equal(desktopInfo(d, d.bank).code, d.code);
+  assert.throws(() => desktopInfo(d, 'ActivoBank'));
+  assert.throws(() => desktopInfo({ ...d, code: 'bad' }));
+  assert.throws(() => desktopInfo({ ...d, watch: d.code }));
+  for (phase of ['waiting', 'claimed', 'done', 'closed'])
+    assert.equal(
+      await checkPhase(d.watch, new AbortController().signal),
+      phase,
+    );
+  phase = 'unexpected';
+  await assert.rejects(checkPhase(d.watch, new AbortController().signal));
+});

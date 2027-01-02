@@ -1,5 +1,15 @@
 # A Minha Casa · LAB 0.1.4
 
+## 2.2.12 · Autorizar uma consulta
+
+Em Finanças → Bancos, escolhe Autorizar consulta. O banco pode exigir autenticação própria independentemente da opção selecionada.
+
+- Computador — abre a página /pc do Banking Service LAB indicada no telemóvel. Introduz aí o código pessoal dentro de três minutos. Completa o acesso de leitura em dez minutos a partir do pedido inicial. Nunca partilhes o código ou o endereço de autorização. Iniciar outro pedido substitui o anterior.
+- Navegador do telemóvel — abre uma página do navegador Android através de expo-web-browser.
+- Aplicação do banco — abre a ligação oficial através do Android, que pode encaminhar para o navegador se a app não suportar essa ligação.
+
+O LAB usa os componentes nativos e o cliente HTTP da app-framework, com o modo de abertura incluído na assinatura. No computador só se introduz o código do LAB na página /pc. A app verifica o estado em primeiro plano e pede a leitura autenticada no fim. Se bloquear, regressa a Bancos. Cancelar o pedido invalida a passagem pendente, sem revogar uma sessão já concluída. A associação inicial da conta no portal da Enable Banking continua a ser necessária.
+
 ## 2.2.11 · Complementar sem criar movimentos
 
 Em Finanças → Bancos → Trade Republic, atualiza uma vez para obter a identificação opaca desta conta e abre Ver movimentos → Complementar com extrato. O seletor Android pode bloquear a app. Regressa à mesma conta em dois minutos e escolhe Rever extrato selecionado. Confirma as descrições antes de aplicar. O importador geral de Extratos continua separado e cria lançamentos no livro da casa.
