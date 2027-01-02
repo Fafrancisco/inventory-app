@@ -405,18 +405,20 @@ export function Wallet({ lock }: { lock: () => void }) {
     >
       <View style={t.row}>
         <Text style={[s.title, { flex: 1 }]}>Finanças</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Bloquear agora"
-          style={t.pill}
-          onPress={lock}
-        >
-          <Icon name="lock-outline" size={23} color={c.primary} />
-        </Pressable>
+        {!demo && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Bloquear a app"
+            style={t.pill}
+            onPress={lock}
+          >
+            <Icon name="lock-outline" size={23} color={c.primary} />
+          </Pressable>
+        )}
       </View>
       <Text style={t.small}>
         {demo
-          ? 'Demonstração · A cópia desaparece ao bloquear.'
+          ? 'Demonstração · A cópia desaparece ao mudar de separador.'
           : 'Casa LAB · Partilhado entre perfis autorizados.'}{' '}
         Usa dados fictícios nas contas partilhadas. As consultas em Bancos são
         pessoais.
@@ -842,8 +844,9 @@ export function Wallet({ lock }: { lock: () => void }) {
                 </Text>
                 <Text style={t.small}>
                   O ficheiro fica no dispositivo. Após escolher, volta a
-                  desbloquear Finanças dentro de dois minutos e toca em Rever.
-                  Apenas as linhas confirmadas são partilhadas no LAB.
+                  desbloquear a app, abre Finanças e toca em Rever dentro de
+                  dois minutos. Apenas as linhas confirmadas são partilhadas no
+                  LAB.
                 </Text>
                 <Button
                   label="Escolher ficheiro"

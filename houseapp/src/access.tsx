@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { ActivityIndicator, Alert, AppState, Text, View } from 'react-native';
+import { screenGate } from './security';
 import { verifyDevice } from './device';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -33,6 +34,11 @@ type AccessValue = {
   sync: (choice?: Choice) => void;
 };
 const Access = createContext<AccessValue | null>(null);
+export function useAppLock() {
+  const access = useContext(Access);
+  if (!access) throw Error('Missing app session');
+  return access.lock;
+}
 export function Profiles({ children }: { children: ReactNode }) {
   const [page, setPage] = useState<Page>('boot');
   const [error, setError] = useState('');
@@ -40,8 +46,10 @@ export function Profiles({ children }: { children: ReactNode }) {
   const current = useRef<Page>('boot');
   const tick = useRef<ReturnType<typeof engine> | null>(null);
   const generation = useRef(createGeneration()).current;
+  const gate = useRef(screenGate(Date.now)).current;
   const background = useRef(0);
   function move(p: Page) {
+    if (p !== 'open') gate.lock();
     current.current = p;
     setPage(p);
   }
@@ -76,7 +84,9 @@ export function Profiles({ children }: { children: ReactNode }) {
     move('busy');
     setError('');
     try {
-      const verified = await verifyDevice('Desbloquear A Minha Casa · LAB');
+      const verified = await gate.unlock(() =>
+        verifyDevice('Desbloquear A Minha Casa · LAB'),
+      );
       if (!generation.isCurrent(id)) return;
       if (!verified || AppState.currentState !== 'active') throw Error('lock');
       if (fresh) await signInWithGoogle();
@@ -84,7 +94,11 @@ export function Profiles({ children }: { children: ReactNode }) {
       const epoch = background.current;
       const server = await openHouse();
       if (!generation.isCurrent(id)) return;
-      if (epoch !== background.current || AppState.currentState !== 'active') {
+      if (
+        !gate.allowed() ||
+        epoch !== background.current ||
+        AppState.currentState !== 'active'
+      ) {
         closeHouse();
         move('locked');
         return;
@@ -93,6 +107,7 @@ export function Profiles({ children }: { children: ReactNode }) {
       const valid = () =>
         generation.isCurrent(id) &&
         current.current === 'open' &&
+        gate.allowed() &&
         AppState.currentState === 'active';
       tick.current = engine(
         server.uid,
@@ -135,6 +150,9 @@ export function Profiles({ children }: { children: ReactNode }) {
         lock();
       }
     });
+    const idle = setInterval(() => {
+      if (current.current === 'open' && !gate.allowed()) lock();
+    }, 500);
     const timer = setInterval(() => {
       if (current.current === 'open') void tick.current?.();
     }, 2500);
@@ -142,10 +160,12 @@ export function Profiles({ children }: { children: ReactNode }) {
       alive = false;
       sub.remove();
       clearInterval(timer);
+      clearInterval(idle);
+      gate.lock();
       generation.invalidate();
       closeHouse();
     };
-  }, []);
+  }, [gate]);
   if (page !== 'open' && page !== 'demo')
     return (
       <SafeAreaView style={s.screen}>
@@ -156,6 +176,10 @@ export function Profiles({ children }: { children: ReactNode }) {
           {page === 'locked' ? (
             <>
               <Text style={s.body}>Casa bloqueada · LAB</Text>
+              <Text style={s.body}>
+                Um desbloqueio para toda a app. A casa bloqueia ao sair da app
+                ou após dois minutos de inatividade.
+              </Text>
               {!!error && <Text style={s.body}>{error}</Text>}
               <Button label="Desbloquear" onPress={() => void enter(false)} />
               <Button
@@ -188,7 +212,16 @@ export function Profiles({ children }: { children: ReactNode }) {
           <Text style={s.body}>{error}</Text>
         </SafeAreaView>
       )}
-      {children}
+      <View
+        style={{ flex: 1 }}
+        onTouchStart={() => {
+          if (current.current !== 'open') return;
+          if (!gate.allowed()) lock();
+          else gate.touch();
+        }}
+      >
+        {children}
+      </View>
     </Access.Provider>
   );
 }

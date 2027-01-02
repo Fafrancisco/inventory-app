@@ -68,7 +68,7 @@ export default function Home() {
   const links = [
     ['/inventory', 'Inventário', 'archive-outline', '#087461'],
     ['/shopping', 'Compras', 'basket-outline', '#ab5906'],
-    ['/finance', 'Finanças', 'shield-lock-outline', '#235eae'],
+    ['/finance', 'Finanças', 'wallet-outline', '#235eae'],
   ] as const;
   return (
     <SafeAreaView style={s.screen}>
@@ -118,7 +118,7 @@ export default function Home() {
               <Text style={s.name}>{title}</Text>
               <Text style={s.small}>
                 {i === 2
-                  ? 'Área protegida'
+                  ? 'Contas e movimentos'
                   : counts.length
                     ? counts[i] + (i ? ' na lista' : ' artigos')
                     : 'Abrir'}

@@ -1,1 +1,1 @@
-0.1.4 · OTA 1 · Fase 2.2.4 · Associação de dispositivos
+0.1.4 · OTA 2 · Fase 2.2.5 · Desbloqueio único da app

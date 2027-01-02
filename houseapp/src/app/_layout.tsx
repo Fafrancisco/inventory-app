@@ -11,7 +11,7 @@ const areas = [
   ['index', 'Início', 'home-outline'],
   ['inventory', 'Inventário', 'archive-outline'],
   ['shopping', 'Compras', 'basket-outline'],
-  ['finance', 'Finanças', 'shield-lock-outline'],
+  ['finance', 'Finanças', 'wallet-outline'],
   ['more', 'Mais', 'dots-horizontal'],
 ] as const;
 export default function Layout() {

@@ -31,7 +31,7 @@ O último passo gera um bundle Hermes. Não produz um APK. A pasta src/inventory
 
 - Identidade Android pt.fafrancisco.houseapp.lab e esquema houseapp-lab. O pacote com sufixo .dev da Inventory App já está em uso. OTA ativo no canal lab do projeto Expo @fafrancisco/houseapp-isolated-lab. A pasta de dados Android é distinta quando instalada como aplicação própria.
 - O inventário funciona localmente após a entrada. Início mostra contagens. Inventário, Compras e Mais reutilizam o SQLite e os fluxos locais. A aplicação original mantém o modo partilhado e os separadores habituais.
-- Finanças exige validação local do dispositivo. O acesso expira após 120 segundos de inatividade e ao perder foco. O estado em memória não sobrevive ao arranque. O ecrã protegido bloqueia capturas. Testar cancelamento, mudança de aplicação, biometria e credencial do dispositivo num Android com instalação própria.
+- 2.2.5 · O desbloqueio é único para a casa. Ao mudar de separador, Finanças desmonta e limpa os dados do ecrã. O bloqueio manual, dois minutos sem interação ou a passagem para segundo plano fecham a casa. Mantém-se a proteção de capturas nas Finanças e a assinatura independente de cada pedido ao conector.
 - O desbloqueio local nunca concede direitos no servidor. Aplicam-se as permissões adicionais descritas na Fase 2.
 
 ## Segurança e recuperação
@@ -70,7 +70,7 @@ A versão instalável destina-se a Android ARM64. A partir da versão 0.1.3, a c
 
 - Mais → Carregar artigos de exemplo cria cinco artigos e um pedido de compra manual. Repetir a carga inicial não duplica os artigos.
 - Mais → Guardar cópia local pede a autenticação do dispositivo. A cópia da base SQLite fica protegida com AES-GCM e a chave guardada no SecureStore do LAB. Só existe uma cópia por perfil. Restaurar substitui os dados locais de compras e inventário, mantendo o registo de atividade separado.
-- Finanças não contém contas reais. Confirmar o bloqueio ao mudar de separador, após 120 segundos sem atividade e ao sair da aplicação. Em Mais, verificar os últimos eventos locais.
+- Testar o cancelamento da entrada, o regresso a Finanças sem nova autenticação, o bloqueio da casa a partir de Finanças e o regresso do segundo plano. Verificar que o modo de demonstração só apresenta exemplos e que os pedidos bancários continuam a exigir assinatura.
 - O ensaio PGlite continua independente. Não aplicar db/access.sql ao projeto ff-apps.
 
 ## Fase 1.1 · App Framework 0.5.0
