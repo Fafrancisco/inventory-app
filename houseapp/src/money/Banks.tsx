@@ -15,10 +15,20 @@ import {
   institutions,
   bankURL,
   demoPanel,
+  type Rejection,
   type Bank,
   type Panel,
   type Action,
 } from './ais';
+const causes: Record<Rejection, string> = {
+  pending: 'pendentes',
+  status: 'sem estado contabilizado confirmado',
+  date: 'sem data válida',
+  amount: 'com montante ausente ou sem conversão exata para cêntimos',
+  currency: 'em moeda não suportada',
+  direction: 'sem indicação de débito ou crédito',
+  conflict: 'com referências em conflito',
+};
 const device = secureStorage(SecureStore);
 const messages: Record<string, string> = {
   budget: 'Algumas contas precisam de uma consulta manual.',
@@ -80,6 +90,14 @@ function decode(raw: unknown) {
         !Array.isArray(a.rows) ||
         a.rows.length > 100 ||
         ![a.skipped, a.duplicates].every(Number.isSafeInteger)
+      )
+        throw Error();
+      if (
+        a.rejected &&
+        Object.entries(a.rejected).some(
+          ([k, n]) =>
+            !Object.hasOwn(causes, k) || !Number.isSafeInteger(n) || n < 0,
+        )
       )
         throw Error();
       for (const v of a.balance ? [...a.rows, a.balance] : a.rows)
@@ -548,12 +566,23 @@ export function Banks({ uid }: { uid: string }) {
                               100 movimentos.
                             </Text>
                           )}
-                          {!!account.skipped && (
-                            <Text style={s.small}>
-                              {account.skipped} sem dados suficientes, pendentes
-                              ou fora das moedas suportadas.
-                            </Text>
-                          )}
+                          <Text style={s.small}>
+                            {account.rows.length} apresentados ·{' '}
+                            {account.skipped} excluídos
+                          </Text>
+                          {account.skipped > 0 &&
+                            (account.rejected ? (
+                              Object.entries(account.rejected).map(([k, n]) => (
+                                <Text key={k} style={s.small}>
+                                  {n} {causes[k as Rejection]}
+                                </Text>
+                              ))
+                            ) : (
+                              <Text style={s.small}>
+                                Atualiza o saldo e os movimentos para ver o
+                                motivo das exclusões.
+                              </Text>
+                            ))}
                           {!!account.duplicates && (
                             <Text style={s.small}>
                               {account.duplicates} referências repetidas
@@ -580,8 +609,13 @@ export function Banks({ uid }: { uid: string }) {
                                   color: r.minor < 0 ? c.amber : c.primary,
                                 }}
                               >
-                                {r.date.split('-').reverse().join('/')} ·{' '}
-                                {money(r)}
+                                {r.date.split('-').reverse().join('/')}
+                                {r.dateKind === 'value'
+                                  ? ' (data-valor)'
+                                  : r.dateKind === 'transaction'
+                                    ? ' (operação)'
+                                    : ''}{' '}
+                                · {money(r)}
                               </Text>
                             </View>
                           ))}

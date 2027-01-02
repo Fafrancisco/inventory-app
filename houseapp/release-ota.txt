@@ -1,1 +1,1 @@
-0.1.4 · OTA 4 · Fase 2.2.7 · Abertura automática dos bancos
+0.1.4 · OTA 5 · Fase 2.2.8 · Leitura de movimentos e motivos de exclusão

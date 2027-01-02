@@ -269,3 +269,49 @@ test('credentials that also authorize payments are refused', async () => {
   await assert.rejects(f.call(make('connect')), /config/);
   assert.deepEqual(f.events, ['GET /application']);
 });
+test('63 booked entries without descriptions, including alternate dates and trailing zeroes', () => {
+  const rows = Array.from({ length: 63 }, (_, i) => ({
+    ...item,
+    entry_reference: String(i),
+    transaction_amount: { currency: 'EUR', amount: '12.340000' },
+    booking_date: i % 3 === 0 ? '2027-01-01T22:00:00-03:00' : undefined,
+    transaction_date: i % 3 === 1 ? '2027-01-01' : undefined,
+    value_date: '2027-01-02',
+  }));
+  const p = normalize([], rows);
+  assert.equal(p.rows.length, 63);
+  assert.equal(p.skipped, 0);
+  assert.ok(
+    p.rows.every(
+      (r) => r.minor === -1234 && r.description === 'Sem descrição do banco',
+    ),
+  );
+  assert.equal(p.rows.filter((r) => r.dateKind === 'value').length, 21);
+  assert.equal(
+    p.rows.filter((r) => !r.dateKind && r.date === '2027-01-01').length,
+    21,
+  );
+});
+test('unverified directions and statuses, precision and bad dates are not invented', () => {
+  const p = normalize(
+    [],
+    [
+      { ...item, status: undefined },
+      { ...item, status: 'PDNG' },
+      { ...item, credit_debit_indicator: undefined },
+      { ...item, transaction_amount: { currency: 'USD', amount: '1.00700' } },
+      { ...item, booking_date: '2027-02-29' },
+      { ...item, transaction_amount: { currency: 'JPY', amount: '9' } },
+    ],
+  );
+  assert.deepEqual(p.rejected, {
+    status: 1,
+    pending: 1,
+    direction: 1,
+    amount: 1,
+    date: 1,
+    currency: 1,
+  });
+  assert.equal(p.skipped, 6);
+  assert.equal(p.rows.length, 0);
+});

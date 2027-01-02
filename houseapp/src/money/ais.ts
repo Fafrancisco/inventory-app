@@ -6,11 +6,21 @@ export const institutions = [
 export type Bank = (typeof institutions)[number];
 export type Entry = {
   date: string;
+  dateKind?: 'transaction' | 'value';
   minor: number;
   currency: string;
   description: string;
 };
+export type Rejection =
+  | 'pending'
+  | 'status'
+  | 'amount'
+  | 'currency'
+  | 'date'
+  | 'direction'
+  | 'conflict';
 export type Summary = {
+  rejected?: Partial<Record<Rejection, number>>;
   balance: { minor: number; currency: string; type: string } | null;
   rows: Entry[];
   skipped: number;
@@ -36,24 +46,47 @@ type Transaction = {
   status?: string;
   transaction_amount?: Amount;
   booking_date?: string;
+  transaction_date?: string;
+  value_date?: string;
   remittance_information?: string[];
 };
+function currencyOf(a?: Amount) {
+  const c =
+    typeof a?.currency === 'string' ? a.currency.trim().toUpperCase() : '';
+  return ['EUR', 'GBP', 'USD', 'CHF'].includes(c) ? c : null;
+}
 function money(a?: Amount) {
-  if (
-    !a ||
-    typeof a.amount !== 'string' ||
-    !/^-?\d{1,12}(?:\.\d{1,2})?$/.test(a.amount) ||
-    !a.currency ||
-    !['EUR', 'GBP', 'USD', 'CHF'].includes(a.currency)
-  )
-    return null;
-  const [whole, fraction = ''] = a.amount.replace(/^-/, '').split('.');
-  return {
-    currency: a.currency,
-    minor:
-      (Number(whole) * 100 + Number(fraction.padEnd(2, '0'))) *
-      (a.amount.startsWith('-') ? -1 : 1),
-  };
+  const currency = currencyOf(a);
+  if (!currency || typeof a?.amount !== 'string') return null;
+  // Extra trailing zeroes are exact. Never round a non-zero sub-cent amount.
+  const parts = /^([+-]?)([0-9]{1,12})(?:\.([0-9]{1,2})0{0,16})?$/.exec(
+    a.amount.trim(),
+  );
+  if (!parts) return null;
+  const minor =
+    Number(parts[2]) * 100 + Number((parts[3] ?? '').padEnd(2, '0'));
+  return { currency, minor: parts[1] === '-' ? -minor : minor };
+}
+function recordDate(x: Transaction): Pick<Entry, 'date' | 'dateKind'> | null {
+  for (const [kind, input] of [
+    ['booking', x.booking_date],
+    ['transaction', x.transaction_date],
+    ['value', x.value_date],
+  ] as const) {
+    if (typeof input !== 'string') continue;
+    const v = input.trim();
+    if (
+      !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?$/.test(
+        v,
+      ) ||
+      !Number.isFinite(Date.parse(v))
+    )
+      continue;
+    const date = v.slice(0, 10);
+    if (new Date(date).toISOString().slice(0, 10) !== date) continue;
+    return kind === 'booking' ? { date } : { date, dateKind: kind };
+  }
+  return null;
 }
 // A new 30-day snapshot replaces its predecessor. Never match by date/amount.
 export function normalize(
@@ -70,31 +103,51 @@ export function normalize(
     rows: Entry[] = [];
   let skipped = 0,
     duplicates = 0;
+  const rejected: Partial<Record<Rejection, number>> = {};
+  function reject(reason: Rejection) {
+    skipped++;
+    rejected[reason] = (rejected[reason] ?? 0) + 1;
+  }
   for (const x of items) {
-    const a = money(x.transaction_amount),
-      date = x.booking_date,
-      flow = x.credit_debit_indicator;
-    if (
-      !a ||
-      !date ||
-      !/^\d{4}-\d\d-\d\d$/.test(date) ||
-      !Number.isFinite(Date.parse(date)) ||
-      new Date(date).toISOString().slice(0, 10) !== date ||
-      x.status !== 'BOOK' ||
-      (flow !== 'DBIT' && flow !== 'CRDT')
-    ) {
-      skipped++;
+    const status =
+      typeof x?.status === 'string' ? x.status.trim().toUpperCase() : '';
+    if (status !== 'BOOK') {
+      reject(status === 'PDNG' ? 'pending' : 'status');
+      continue;
+    }
+    const a = money(x.transaction_amount);
+    if (!a) {
+      reject(
+        x.transaction_amount?.currency && !currencyOf(x.transaction_amount)
+          ? 'currency'
+          : 'amount',
+      );
+      continue;
+    }
+    const flow =
+      typeof x.credit_debit_indicator === 'string'
+        ? x.credit_debit_indicator.trim().toUpperCase()
+        : '';
+    if (flow !== 'DBIT' && flow !== 'CRDT') {
+      reject('direction');
+      continue;
+    }
+    const when = recordDate(x);
+    if (!when) {
+      reject('date');
       continue;
     }
     const description =
-      x.remittance_information
-        ?.filter((s) => typeof s === 'string')
-        .join(' ')
-        .trim()
-        .slice(0, 120) || 'Sem descrição do banco';
+      (Array.isArray(x.remittance_information)
+        ? x.remittance_information
+            .filter((s) => typeof s === 'string')
+            .join(' ')
+            .trim()
+            .slice(0, 120)
+        : '') || 'Sem descrição do banco';
     const row = {
       ...a,
-      date,
+      ...when,
       minor: Math.abs(a.minor) * (flow === 'DBIT' ? -1 : 1),
       description,
     };
@@ -106,7 +159,7 @@ export function normalize(
       }
       if (prev) {
         partial = true;
-        skipped++;
+        reject('conflict');
         continue;
       }
       seen.set(x.entry_reference, JSON.stringify(row));
@@ -119,6 +172,7 @@ export function normalize(
     rows: rows.slice(0, 100),
     duplicates,
     skipped,
+    rejected,
     partial: partial || rows.length > 100 || (!!selected && !amount),
   };
 }
