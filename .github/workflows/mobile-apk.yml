@@ -5,10 +5,16 @@ permissions:
   contents: read
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: mobile
+    env:
+      # Public client configuration; the publishable key is designed for distribution in the APK/OTA.
+      EXPO_PUBLIC_SUPABASE_URL: https://bntauimvpstjzdroxfwg.supabase.co
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.INVENTORY_DEV_SUPABASE_ANON_KEY || 'sb_publishable_T1dFMGG_PU9OQFkjfygXhA_8dd1xZKU' }}
+      EXPO_PUBLIC_API_URL: https://inventory-app-api-ff.vercel.app
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,39 +26,31 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - name: Require development environment configuration
-        env:
-          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.INVENTORY_DEV_SUPABASE_URL }}
-          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.INVENTORY_DEV_SUPABASE_ANON_KEY }}
-          EXPO_PUBLIC_API_URL: https://inventory-app-api-ff.vercel.app
-          KEYSTORE_BASE64: ${{ secrets.INVENTORY_ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.INVENTORY_ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.INVENTORY_ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.INVENTORY_ANDROID_KEY_PASSWORD }}
+      - name: Require current main commit before publication
         run: |
-          test -n "$EXPO_PUBLIC_SUPABASE_URL" && test -n "$EXPO_PUBLIC_SUPABASE_ANON_KEY" && test -n "$EXPO_PUBLIC_API_URL"
-          test -n "$KEYSTORE_BASE64" && test -n "$ANDROID_KEYSTORE_PASSWORD" && test -n "$ANDROID_KEY_ALIAS" && test -n "$ANDROID_KEY_PASSWORD"
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/inventory-release.keystore"
-      - run: npx expo prebuild --platform android --no-install
-      - run: python3 scripts/sign-android.py
-      - name: Build signed pilot APK
-        working-directory: mobile/android
+          test "$GITHUB_REF" = 'refs/heads/main'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          latest="$(git ls-remote origin refs/heads/main | cut -f1)"
+          test "$latest" = "$GITHUB_SHA" || { echo "::error::main advanced; run a new deployment from current main."; exit 1; }
+      - name: Build stable APK with existing Expo signing credentials
         env:
-          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.INVENTORY_DEV_SUPABASE_URL }}
-          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.INVENTORY_DEV_SUPABASE_ANON_KEY }}
-          EXPO_PUBLIC_API_URL: https://inventory-app-api-ff.vercel.app
-          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/inventory-release.keystore
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.INVENTORY_ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.INVENTORY_ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.INVENTORY_ANDROID_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          npx --yes eas-cli@28.5.0 build --platform android --profile stable --non-interactive --freeze-credentials --local --output "$RUNNER_TEMP/stable.apk"
+      - name: Verify APK signature and source
+        run: |
+          tools="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          "$tools" verify --print-certs "$RUNNER_TEMP/stable.apk"
+          "$(dirname "$tools")/aapt" dump badging "$RUNNER_TEMP/stable.apk" | grep "^package: name='pt.fafrancisco.aminhacasa.dev'"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          sha256sum "$RUNNER_TEMP/stable.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: inventory-pilot-apk
-          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+          path: ${{ runner.temp }}/stable.apk
           if-no-files-found: error
           retention-days: 7
