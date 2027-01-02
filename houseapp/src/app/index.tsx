@@ -1,3 +1,5 @@
+import { Account } from '../access';
+import { profile } from '../profile';
 import mark from '../../lab.png';
 import { router, useFocusEffect } from 'expo-router';
 import { useState, useCallback } from 'react';
@@ -60,9 +62,10 @@ export default function Home() {
             A Minha Casa
           </Text>
           <Text style={{ color: '#d2fff2' }}>
-            LAB · Apenas neste dispositivo
+            LAB · {profile() === 'demo' ? 'Demonstração' : 'Cópia pessoal'}
           </Text>
         </View>
+        <Account />
         <Text style={s.heading}>A tua casa</Text>
         {links.map(([href, title, icon, color], i) => (
           <Pressable
@@ -93,8 +96,7 @@ export default function Home() {
           </Pressable>
         ))}
         <Text style={s.small}>
-          Usa só dados de teste. Sem sincronização com a casa partilhada ou com
-          bancos.
+          As alterações não são enviadas para a Inventory App nem para bancos.
         </Text>
       </ScrollView>
     </SafeAreaView>

@@ -14,7 +14,10 @@ assert.equal(config.android.package, 'pt.fafrancisco.houseapp.lab');
 assert.notEqual(live.android.package, config.android.package);
 assert.equal(config.scheme, 'houseapp-lab');
 assert.notEqual(live.scheme, config.scheme);
-assert.deepEqual(config.updates, { enabled: false, checkAutomatically: 'NEVER' });
+assert.deepEqual(config.updates, {
+  enabled: false,
+  checkAutomatically: 'NEVER',
+});
 assert.equal(config.android.allowBackup, false);
 assert(!config.extra && !existsSync('eas.json'));
 for (const k of Object.keys(process.env)) {
@@ -36,7 +39,16 @@ function include(name) {
   assert(file, name);
   const source = readFileSync('../mobile/src/' + file, 'utf8');
   assert(!/EXPO_PUBLIC_|supabase-js|\.\.\//.test(source), name);
-  writeFileSync(out + '/' + file, source);
+  let output = source;
+  if (name === 'storage') {
+    const original =
+      "const database = SQLite.openDatabaseSync('inventory-local.db');";
+    assert(source.includes(original));
+    output = source
+      .replace(original, "import { database } from '../profile';")
+      .replace("import * as SQLite from 'expo-sqlite';", '');
+  }
+  writeFileSync(out + '/' + file, output);
   for (const [, dep] of source.matchAll(/['"]\.\/([a-z0-9-]+)['"]/g))
     include(dep);
 }

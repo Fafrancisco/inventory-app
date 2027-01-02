@@ -2,7 +2,7 @@
   "expo": {
     "name": "A Minha Casa · LAB",
     "slug": "houseapp-isolated-lab",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "scheme": "houseapp-lab",
     "platforms": [
       "android"
@@ -14,7 +14,7 @@
         "backgroundColor": "#0F4C5C",
         "foregroundImage": "./lab.png"
       },
-      "versionCode": 2,
+      "versionCode": 3,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",

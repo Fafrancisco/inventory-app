@@ -9,12 +9,7 @@ import {
 } from 'expo-crypto';
 import { initialize, initializeScannedProducts } from './inventory/storage';
 
-const state = SQLite.openDatabaseSync('lab-safety.db');
-state.execSync(`
- create table if not exists log(id integer primary key, at integer, action text);
- create table if not exists snapshot(id integer primary key check(id=1), at integer, data blob);
-`);
-const keyId = 'houseapp.lab.backup.v1';
+import { database, state, profile } from './profile';
 export type Entry = { at: number; action: string };
 export function record(action: string) {
   state.runSync('insert into log(at,action) values (?,?)', Date.now(), action);
@@ -31,7 +26,7 @@ export function lastCopy() {
 export function examples() {
   initialize();
   initializeScannedProducts();
-  const db = SQLite.openDatabaseSync('inventory-local.db');
+  const db = database;
   db.withTransactionSync(() => {
     for (const [id, name, quantity, minimum, location] of [
       ['milk', 'Leite meio-gordo', 1, 2, 'Frigorífico'],
@@ -56,6 +51,7 @@ export function examples() {
   record('Exemplos carregados');
 }
 async function key(create: boolean) {
+  const keyId = 'houseapp.lab.backup.v1.' + profile();
   const stored = await SecureStore.getItemAsync(keyId);
   if (stored) return AESEncryptionKey.import(stored, 'base64');
   if (!create || lastCopy()) throw Error('Missing key');
@@ -66,7 +62,7 @@ async function key(create: boolean) {
 export async function snapshot(valid: () => boolean) {
   initialize();
   initializeScannedProducts();
-  const db = SQLite.openDatabaseSync('inventory-local.db');
+  const db = database;
   const secret = await key(true);
   const bytes = await db.serializeAsync();
   const sealed = await aesEncryptAsync(bytes, secret);
@@ -98,7 +94,7 @@ export async function restore(valid: () => boolean) {
     )
       throw Error();
     sourceDatabase.getFirstSync('select * from items limit 1');
-    const destDatabase = SQLite.openDatabaseSync('inventory-local.db');
+    const destDatabase = database;
     if (!valid()) throw Error();
     SQLite.backupDatabaseSync({ sourceDatabase, destDatabase });
     record('Inventário restaurado');

@@ -79,7 +79,7 @@ export default function Screen() {
     <SafeAreaView style={s.screen}>
       <ScrollView contentContainerStyle={s.content}>
         <Text style={s.title}>Mais</Text>
-        <Text style={s.label}>A Minha Casa · LAB 0.1.1</Text>
+        <Text style={s.label}>A Minha Casa · LAB 0.1.2</Text>
         <Button
           label="Definições do inventário"
           secondary
