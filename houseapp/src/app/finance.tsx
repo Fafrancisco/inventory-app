@@ -2,13 +2,11 @@ import { useEffect, useState } from 'react';
 import { AppState, View } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { usePreventScreenCapture } from 'expo-screen-capture';
 import { useAppLock } from '../access';
 import { Wallet } from '../money/Wallet';
 import { s } from '../inventory/theme';
 
 function Protected() {
-  usePreventScreenCapture('finance-lab');
   const lock = useAppLock();
   const [hidden, hide] = useState(false);
   useEffect(() => {

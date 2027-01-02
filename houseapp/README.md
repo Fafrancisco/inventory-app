@@ -35,7 +35,8 @@ O último passo gera um bundle Hermes. Não produz um APK. A pasta src/inventory
 
 - Identidade Android pt.fafrancisco.houseapp.lab e esquema houseapp-lab. O pacote com sufixo .dev da Inventory App já está em uso. OTA ativo no canal lab do projeto Expo @fafrancisco/houseapp-isolated-lab. A pasta de dados Android é distinta quando instalada como aplicação própria.
 - O inventário funciona localmente após a entrada. Início mostra contagens. Inventário, Compras e Mais reutilizam o SQLite e os fluxos locais. A aplicação original mantém o modo partilhado e os separadores habituais.
-- 2.2.5 · O desbloqueio é único para a casa. Ao mudar de separador, Finanças desmonta e limpa os dados do ecrã. O bloqueio manual, dois minutos sem interação ou a passagem para segundo plano fecham a casa. Mantém-se a proteção de capturas nas Finanças e a assinatura independente de cada pedido ao conector.
+- 2.2.5 · O desbloqueio é único para a casa. Ao mudar de separador, Finanças desmonta e limpa os dados do ecrã. O bloqueio manual, dois minutos sem interação ou a passagem para segundo plano fecham a casa. Cada pedido ao conector mantém a assinatura independente.
+- 2.2.9 · O LAB permite capturas de ecrã em Finanças. Oculta dados pessoais, IBAN, saldos e códigos antes de partilhar imagens. A alteração não controla as aplicações dos bancos.
 - O desbloqueio local nunca concede direitos no servidor. Aplicam-se as permissões adicionais descritas na Fase 2.
 
 ## Segurança e recuperação

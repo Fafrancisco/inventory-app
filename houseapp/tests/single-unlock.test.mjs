@@ -9,7 +9,7 @@ test('returning to Finance reuses app access and the wallet locks the whole app'
   let focused = true,
     prompts = 0,
     time = 1,
-    captures = 0;
+    captureBlocks = 0;
   const gate = screenGate(() => time);
   await gate.unlock(async () => {
     prompts++;
@@ -27,7 +27,7 @@ test('returning to Finance reuses app access and the wallet locks the whole app'
     },
     'expo-router': { useIsFocused: () => focused },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
-    'expo-screen-capture': { usePreventScreenCapture: () => captures++ },
+    'expo-screen-capture': { usePreventScreenCapture: () => captureBlocks++ },
     '../access': { useAppLock: () => gate.lock },
     '../money/Wallet': { Wallet: 'Wallet' },
     '../inventory/theme': { s: {} },
@@ -62,7 +62,7 @@ test('returning to Finance reuses app access and the wallet locks the whole app'
   listeners.get('focus')();
   time += 2;
   assert.ok(gate.allowed());
-  assert.equal(captures, 2);
+  assert.equal(captureBlocks, 0, 'Finance must allow screenshots in LAB');
   assert.equal(prompts, 1);
   wallet.lock();
   assert.equal(gate.allowed(), false);
