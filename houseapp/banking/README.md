@@ -1,3 +1,17 @@
+# Instalar no telemóvel · A Minha Casa LAB
+
+[Instalar o conector pelo GitHub na Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/Fafrancisco/inventory-app/tree/house-lab-ais-v1/houseapp/banking)
+
+1. Abre o botão no navegador onde tens sessão na Cloudflare. Confirma o plano **Workers Free**. Se pedirem pagamento ou um upgrade, para. Se for preciso escolher um subdomínio workers.dev gratuito, usa um nome sem dados pessoais.
+2. Liga o GitHub e cria **uma cópia nova e privada** chamada `house-lab-ais` e um Worker com o mesmo nome. A origem é só a pasta `houseapp/banking` da branch `house-lab-ais-v1`. Não escolhas a Inventory App como destino. Limita as permissões à cópia. Não avances se forem exigidas permissões gerais sobre repositórios de produção. Cada alteração na branch principal da cópia pode atualizar o Worker. Mantém a cópia protegida.
+3. Escolhe **Deploy**. Não introduzas chaves no GitHub nem nas variáveis de compilação. O projeto configura o Durable Object SQLite automaticamente e começa sem acesso a bancos.
+4. Abre o endereço HTTPS do Worker publicado em workers.dev. A página inicial mostra os endereços para copiar. Usa o endereço terminado em `/callback` no passo 2 do guia abaixo. No LAB usa o endereço sem `/callback`. Gera a identificação do dispositivo.
+5. Segue a página para guardar **todos os seis** segredos no Worker em **Settings → Variables and Secrets**, tipo **Secret**, numa só publicação. Gera DATA_KEY antes de guardar PRIVATE_KEY. A página desaparece ao guardar uma destas duas chaves. A chave gerada só existe nessa página e na área de transferência até ser guardada. Nunca substituas uma chave em uso. Não uses serviços online para abrir ou converter o PEM. Não envies ficheiros ou capturas com segredos.
+6. No LAB, toca em **Validar conector gratuito** e autoriza apenas a consulta das tuas contas. A configuração no telemóvel substitui os comandos de instalação e ativação no computador. Não executes os dois métodos no mesmo conector.
+
+Apenas o titular pode confirmar o plano e a autorização. Se o botão não reconhecer esta branch, não prossigas com a branch main. O guia de computador abaixo continua disponível como alternativa.
+
+---
 # Bancos pessoais · A Minha Casa LAB
 
 **Para experimentar já**, abre Finanças → Bancos → Ver demonstração. No perfil de demonstração os três exemplos aparecem diretamente. Não precisas de criar contas para esta opção.

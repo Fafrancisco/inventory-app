@@ -1,0 +1,12 @@
+{
+  "name": "house-lab-ais",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "build": "wrangler deploy --dry-run",
+    "test": "node --experimental-strip-types --test mobile.test.mjs"
+  },
+  "devDependencies": { "wrangler": "4.177.0" }
+}

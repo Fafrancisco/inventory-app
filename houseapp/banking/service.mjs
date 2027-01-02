@@ -12,7 +12,7 @@ import {
   bankURL,
   normalize,
   validOrigin,
-} from '../src/money/ais.ts';
+} from './ais.ts';
 const day = 86400000;
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const names = {

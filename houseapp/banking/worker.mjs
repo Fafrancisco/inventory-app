@@ -1,3 +1,4 @@
+import { instructions } from './mobile.mjs';
 import { authorized, service, cleanup } from './service.mjs';
 const headers = {
   'Cache-Control': 'no-store',
@@ -13,6 +14,8 @@ const note = (body, status = 200) =>
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    if (req.method === 'GET' && url.pathname === '/' && !url.search && !env.DATA_KEY && !env.PRIVATE_KEY) return instructions(url.origin, headers);
+    if (!env.PRIVATE_KEY || !env.DATA_KEY || !env.APP_ID || !env.PAIR_HASH || env.MODE !== 'PERSONAL_FREE_AIS') return note('Indisponível', 404);
     if (url.origin !== env.ORIGIN) return note('Indisponível', 404);
     const cb = req.method === 'GET' && url.pathname === '/callback';
     if (
