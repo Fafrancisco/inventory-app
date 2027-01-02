@@ -1,0 +1,65 @@
+name: HouseApp LAB prebuilt 1.1
+on:
+  push:
+    branches: ['feature/houseapp-phase1-isolated-20270101']
+    paths: ['.github/workflows/houseapp-prebuilt-11.yml']
+permissions:
+  contents: read
+concurrency: houseapp-lab-ota
+jobs:
+  publish:
+    if: github.repository == 'Fafrancisco/inventory-app' && github.ref == 'refs/heads/feature/houseapp-phase1-isolated-20270101'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: houseapp
+    env:
+      CI: '1'
+      EXPO_NO_DOTENV: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Fetch and verify the previously tested Hermes distribution
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "c63a78f49617dfeec9f952c1f5b6c02f92698741"
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/ce05301ca4e61ee69437865e605076ba8a908996" -H 'Accept: application/vnd.github.raw+json' > "$RUNNER_TEMP/ota.tgz"
+          echo "4bcdd852ddc77dc20b223829bf329d5c34087dd22f4d18597965612236f3c6aa  $RUNNER_TEMP/ota.tgz" | sha256sum -c -
+          mkdir dist
+          tar -xzf "$RUNNER_TEMP/ota.tgz" -C dist
+          echo "5fdb67e10a6d4cf4b3059569b1e7d60557901da282ae5c4526f3e9ab1caf7726  dist/$(node -p "require('./dist/metadata.json').fileMetadata.android.bundle")" | sha256sum -c -
+      - name: Install only the existing 0.1.3 Expo tooling for publishing
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/tools"
+          for file in package.json package-lock.json; do
+            git show ac5d3e6977eadc3fe66b2bc1f2e58a5c2cb02cfa:houseapp/$file > "$RUNNER_TEMP/tools/$file"
+          done
+          npm ci --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit
+          mv "$RUNNER_TEMP/tools/node_modules" .
+      - name: Confirm LAB target and branch tip
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote origin "$GITHUB_REF" | cut -f1)" = "$GITHUB_SHA"
+          node_modules/.bin/expo config --type public --json > "$RUNNER_TEMP/expo-lab.json"
+          node - <<'JS'
+          const c=require(process.env.RUNNER_TEMP+'/expo-lab.json');
+          const uuid='a7df1392-07ad-4e3f-a712-7070cd78f495';
+          if(c.extra.eas.projectId!==uuid || c.updates.url!=='https://u.expo.dev/'+uuid ||
+             c.updates.requestHeaders['expo-channel-name']!=='lab' || c.runtimeVersion!=='house-lab-013' ||
+             c.android.package!=='pt.fafrancisco.houseapp.lab') throw Error('Refusing OTA outside LAB');
+          JS
+      - name: Publish Android update to Free LAB only
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          node scripts/expo-lab.mjs plan
+          npx --yes eas-cli@28.5.0 update --skip-bundler --input-dir dist --channel lab --platform android --environment preview --message "HouseApp LAB ${GITHUB_SHA:0:8}" --non-interactive

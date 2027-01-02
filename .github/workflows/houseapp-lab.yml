@@ -1,0 +1,31 @@
+name: HouseApp isolated lab
+on:
+  pull_request:
+    paths: ['houseapp/**', 'mobile/**', '.github/workflows/houseapp-lab.yml']
+permissions:
+  contents: read
+  packages: read
+jobs:
+  isolated:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: houseapp
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://npm.pkg.github.com
+          scope: '@fafrancisco'
+      - run: npm ci --ignore-scripts --no-audit
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+      - run: npm run check
+      - run: node_modules/.bin/expo export --platform android --max-workers 2
+        env:
+          EXPO_OFFLINE: '1'

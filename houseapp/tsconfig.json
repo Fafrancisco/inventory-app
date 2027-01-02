@@ -1,0 +1,10 @@
+{
+  "extends": ["@fafrancisco/config/tsconfig.base.json", "expo/tsconfig.base"],
+  "compilerOptions": {
+    "allowImportingTsExtensions": true, "strict": true, "noEmit": true, "declaration": false,
+    "module": "preserve", "moduleResolution": "bundler",
+    "noUncheckedIndexedAccess": false, "exactOptionalPropertyTypes": false,
+    "verbatimModuleSyntax": false
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx"]
+}

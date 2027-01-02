@@ -1,0 +1,9 @@
+.wrangler/
+.dev.vars*
+.env*
+*.pem
+*.key
+*.crt
+node_modules/
+activated.local
+wrangler.personal.json

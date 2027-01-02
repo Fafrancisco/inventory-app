@@ -1,0 +1,106 @@
+name: HouseApp LAB delivery
+on:
+  push:
+    branches: ['feature/houseapp-phase1-isolated-20270101']
+    paths: ['houseapp/release-android.txt']
+permissions:
+  contents: read
+  packages: read
+concurrency: houseapp-lab-release
+jobs:
+  build:
+    if: github.repository == 'Fafrancisco/inventory-app' && github.ref == 'refs/heads/feature/houseapp-phase1-isolated-20270101'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: houseapp
+    env:
+      CI: '1'
+      EXPO_NO_DOTENV: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://npm.pkg.github.com
+          scope: '@fafrancisco'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci --ignore-scripts --no-audit
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+      - run: npm run check && EXPO_OFFLINE=1 node_modules/.bin/expo install --check
+      - run: node_modules/.bin/expo prebuild --platform android --no-install
+      - name: Assemble isolated ARM64 test package
+        run: |
+          cd android
+          grep -Fq "applicationId 'pt.fafrancisco.houseapp.lab'" app/build.gradle
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a -Pandroid.enableMinifyInReleaseBuilds=false --max-workers=3 --no-daemon
+        env:
+          NODE_ENV: production
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lab-input
+          path: houseapp/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 1
+          compression-level: 0
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: lab-input
+      - name: Verify native config, sign with fixed Expo credential and check result
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
+          out=A-Minha-Casa-LAB-0.1.4.apk
+          "$tools/aapt" dump badging app-release.apk > /tmp/lab-app
+          grep -F "package: name='pt.fafrancisco.houseapp.lab' versionCode='5' versionName='0.1.4'" /tmp/lab-app
+          grep "^native-code: 'arm64-v8a'" /tmp/lab-app
+          if grep -q application-debuggable /tmp/lab-app; then exit 1; fi
+          "$tools/aapt" dump xmltree app-release.apk AndroidManifest.xml > /tmp/lab-xml
+          grep -A1 'expo.modules.updates.ENABLED' /tmp/lab-xml | grep -E 'value.*0xffffffff'
+          grep -E 'allowBackup.*0x0$' /tmp/lab-xml
+          grep -F 'https://u.expo.dev/a7df1392-07ad-4e3f-a712-7070cd78f495' /tmp/lab-xml
+          grep -F 'expo-channel-name' /tmp/lab-xml | grep lab
+          unzip -p app-release.apk assets/index.android.bundle > /tmp/lab-js
+          test -s /tmp/lab-js
+          node houseapp/scripts/expo-lab.mjs "$tools/apksigner" "$out"
+          "$tools/apksigner" verify --verbose --print-certs "$out" | tee /tmp/lab-sig
+          grep -F 'c3937697fbff71db51451bfb7f17343d03174658389a995a10afafa22338a131' /tmp/lab-sig
+          "$tools/zipalign" -c -P 16 4 "$out"
+          sha256sum "$out" | tee "$out.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: A-Minha-Casa-LAB
+          path: A-Minha-Casa-LAB-0.1.4.apk
+          retention-days: 7
+          compression-level: 0
+  prerelease:
+    needs: sign
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: A-Minha-Casa-LAB
+      - name: Publish only the LAB pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out=A-Minha-Casa-LAB-0.1.4.apk
+          sha256sum "$out" > "$out.sha256"
+          gh release create house-lab-v0.1.4 "$out" "$out.sha256" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title 'A Minha Casa · LAB 0.1.4' --notes 'Android ARM64 · Canal OTA lab. Segurança bancária · Android 11+ e biometria forte para assinar pedidos. Atualizar sobre o LAB 0.1.3. Não remover a aplicação.'

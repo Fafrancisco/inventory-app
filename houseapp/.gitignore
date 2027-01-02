@@ -1,0 +1,13 @@
+node_modules/
+src/inventory/
+.expo/
+dist/
+.env*
+android/
+ios/
+*.apk
+*.jks
+
+*.p12
+*.keystore
+credentials.json
