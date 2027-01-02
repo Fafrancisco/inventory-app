@@ -1,3 +1,4 @@
+import { Banks } from '../money/Banks';
 import { useBasket, requestAction } from '../basket';
 import { Overview, Heading } from '../Overview';
 import { skyline } from '../skyline';
@@ -35,6 +36,7 @@ import { needsShopping } from '../inventory/domain';
 import { s } from '../inventory/theme';
 
 export default function Home() {
+  const [personal, togglePersonal] = useState(false);
   const memory = useNavigationMemory();
   const [name, setName] = useState(''),
     [panel, setPanel] = useState(''),
@@ -123,6 +125,7 @@ export default function Home() {
       }
       return () => {
         active = false;
+        togglePersonal(false);
         port?.dispose();
         blur.remove();
         focus.remove();
@@ -309,7 +312,32 @@ export default function Home() {
         )}
         {demo && <Text style={s.link}>Demonstração · Dados fictícios</Text>}
         <Account compact />
-        {!covered &&
+        {!demo && (
+          <UI.Button
+            variant="secondary"
+            label={
+              personal
+                ? 'Voltar ao resumo da casa'
+                : 'Consultar resumo multibanco'
+            }
+            onPress={() => togglePersonal(!personal)}
+          />
+        )}
+        {personal && !demo && (
+          <View
+            style={{ gap: 14, opacity: covered ? 0 : 1 }}
+            pointerEvents={covered ? 'none' : 'auto'}
+            importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
+          >
+            <Banks uid={profile()} compact />
+            <UI.Button
+              label="Gerir bancos e movimentos"
+              onPress={() => finance('Bancos')}
+            />
+          </View>
+        )}
+        {!personal &&
+          !covered &&
           (book ? (
             <Overview {...book} go={finance} home />
           ) : (

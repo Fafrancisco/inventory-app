@@ -1,5 +1,15 @@
 # A Minha Casa · LAB 0.1.4
 
+## 2.4.0 · Consolidação multibanco pessoal
+
+Em Início → Consultar resumo multibanco ou Finanças → Bancos, uma abertura assinada consulta o conector. Mantêm-se o orçamento automático, os limites externos nas consultas manuais e a assinatura em primeiro plano. Não existe tarefa nativa com a aplicação fechada.
+
+- Montantes em cêntimos. Só se somam saldos EUR do mesmo tipo. A cobertura incompleta apresenta um subtotal ou indisponibilidade. Trade Republic representa liquidez. O gráfico compara apenas dias com observações compatíveis de todas as contas selecionadas.
+- O serviço fornece até 100 movimentos por conta nos últimos 30 dias. As janelas completas substituem o período sobreposto. Uma página parcial é identificada. Pares não ambíguos na mesma data com sinal oposto, mesma moeda e indicação de transferência são candidatos e mantêm-se na lista.
+- Histórico separado por perfil, dispositivo e consentimento. O limite é de 180 dias e 3000 movimentos por conta, aplicado a cada atualização. Uma renovação pode reiniciar a série. Os blocos locais são cifrados com expo-crypto, com chaves aleatórias no armazenamento seguro da app-framework. A leitura da última fotografia exige um pedido assinado com dispositivo ativo, chave de sessão correspondente, prazo, contagem e data da consulta válidos. A cache em memória continua limitada a seis horas. O histórico não é enviado para a casa nem incluído na cópia do inventário.
+- A revogação confirmada remove o histórico dessa ligação no dispositivo ao receber o painel atualizado. Para eliminar a cópia local de todas as ligações, abrir Consultas e revogação de acessos. As notas permanecem geridas individualmente. As consultas seguintes podem voltar a formar histórico.
+- Validar em Android com perfil autorizado, alternância de utilizador, reinício, consentimento expirado, cancelamento da assinatura, consulta parcial, extrato repetido e remoção local. Regressão automática em tests/consolidate.test.mjs e tests/history.test.mjs.
+
 ## 2.3.1 · Nova interface
 
 - Início mostra o registo financeiro da casa em modo de leitura. O gráfico reconstrói saldos diários ou mensais com base nas aberturas e movimentos registados. Exclui movimentos futuros até à respetiva data. O acesso pessoal aos bancos mantém-se em Finanças → Bancos.

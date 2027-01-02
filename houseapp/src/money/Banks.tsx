@@ -1,3 +1,7 @@
+import { Multibank } from './Multibank';
+import { updateHistory, clearHistory } from './history';
+import type { History } from './consolidate';
+import { digestStringAsync, CryptoDigestAlgorithm } from 'expo-crypto';
 import { Choices, Computer } from './Authorization';
 import { desktopInfo, launch, type Desktop } from './authorize';
 import { pending as pendingFile } from './picker';
@@ -78,6 +82,7 @@ function decode(raw: unknown) {
   if (r.link) return { link: bankURL(r.link) };
   if (
     !Array.isArray(r.links) ||
+    new Set(r.links.map((l) => l.bank)).size !== r.links.length ||
     !Array.isArray(r.supported) ||
     r.links.length > 3
   )
@@ -87,6 +92,9 @@ function decode(raw: unknown) {
       !institutions.includes(x.bank) ||
       ![x.updated, x.next, x.until, x.count].every(Number.isSafeInteger) ||
       !Array.isArray(x.accounts) ||
+      x.count < 1 ||
+      x.count > 8 ||
+      (x.accounts.length > 0 && x.accounts.length !== x.count) ||
       x.accounts.length > 8 ||
       (x.problem && !Object.hasOwn(messages, x.problem))
     )
@@ -136,7 +144,16 @@ function decode(raw: unknown) {
   }
   return { panel: r as Panel };
 }
-export function Banks({ uid }: { uid: string }) {
+export function Banks({
+  uid,
+  compact = false,
+}: {
+  uid: string;
+  compact?: boolean;
+}) {
+  const [history, saveHistory] = useState<History>({}),
+    [warning, report] = useState(false),
+    [version, increment] = useState(0);
   const demo = uid === 'demo';
   const [preview, show] = useState(demo),
     [panel, setPanel] = useState<Panel | null>(null),
@@ -157,7 +174,9 @@ export function Banks({ uid }: { uid: string }) {
   const [clock, now] = useState(Date.now);
   useEffect(() => {
     const next = Math.min(
-      ...(panel?.links.map(manualDeadline).filter((t) => t > clock) ?? []),
+      ...(panel?.links
+        .flatMap((l) => [manualDeadline(l), l.until, l.updated + 21600000])
+        .filter((t) => t > clock) ?? []),
     );
     if (!Number.isFinite(next) || next - clock > 30000) return;
     const timeout = setTimeout(
@@ -174,6 +193,7 @@ export function Banks({ uid }: { uid: string }) {
     setPC(null);
     setTicket(null);
     setPanel(null);
+    saveHistory({});
     select(null);
   }
   async function request(
@@ -286,7 +306,51 @@ export function Banks({ uid }: { uid: string }) {
     }
     const p = response.value.panel;
     if (!p) throw Error('provider');
+    const authorized = new Map<Bank, string>();
+    for (const link of p.links) {
+      const key = (link as typeof link & { viewKey?: string }).viewKey;
+      if (
+        (action === 'open' || action === 'refresh') &&
+        key &&
+        /^[a-f0-9]{64}$/.test(key)
+      )
+        authorized.set(
+          link.bank,
+          await digestStringAsync(CryptoDigestAlgorithm.SHA256, key),
+        );
+    }
     await restore(p, state.id, alive);
+    if (!alive()) return;
+    decode(p);
+    if (p.links.length || action === 'revoke' || action === 'open') {
+      try {
+        const result = await updateHistory(p, uid, state.id, authorized, alive);
+        if (!alive()) return;
+        report(result.failed);
+        saveHistory((previous) => {
+          const next = { ...result.history };
+          for (const l of p.links) {
+            const old = previous[l.bank];
+            if (
+              !l.problem &&
+              action !== 'open' &&
+              action !== 'refresh' &&
+              !authorized.has(l.bank) &&
+              old &&
+              old.updated === l.updated &&
+              old.until === l.until
+            )
+              next[l.bank] = old;
+          }
+          return next;
+        });
+      } catch {
+        if (alive()) {
+          report(true);
+          saveHistory({});
+        }
+      }
+    } else saveHistory({});
     if (!alive()) return;
     decode(p);
     setPanel((prev) => ({
@@ -295,6 +359,8 @@ export function Banks({ uid }: { uid: string }) {
         const prior = prev?.links.find((b) => b.bank === l.bank);
         return !l.problem &&
           !l.accounts.length &&
+          action !== 'open' &&
+          action !== 'refresh' &&
           prior &&
           prior.until === l.until &&
           prior.updated === l.updated
@@ -378,23 +444,47 @@ export function Banks({ uid }: { uid: string }) {
     };
   }, [uid]);
   const current = preview ? demoPanel() : panel;
-  const listed = current?.links.filter((b) => b.until > clock) ?? [];
-  const overview = listed.flatMap((x) =>
-    x.accounts.flatMap((a) => (a.balance ? [a.balance] : [])),
+  const listed =
+    current?.links
+      .filter((b) => b.until > clock)
+      .map((b) =>
+        b.problem || b.updated + 21600000 <= clock ? { ...b, accounts: [] } : b,
+      ) ?? [];
+  const overview = (
+    <Multibank
+      key={JSON.stringify([
+        preview,
+        ...listed.map((l) => [l.bank, l.until, l.accounts.map((a) => a.scope)]),
+      ])}
+      links={listed}
+      uid={preview ? 'demo' : uid}
+      device={fingerprint}
+      history={preview ? {} : history}
+      version={version}
+      compact={compact}
+    />
   );
-  const combined = overview.reduce((sum, b) => sum + b.minor, 0);
-  const total =
-    overview.length > 0 &&
-    listed.every(
-      (x) =>
-        !x.problem &&
-        x.accounts.length === x.count &&
-        x.accounts.every((a) => a.balance),
-    ) &&
-    overview.every(
-      (b) => b.currency === 'EUR' && b.type === overview[0].type,
-    ) &&
-    Number.isSafeInteger(combined);
+  if (compact)
+    return (
+      <>
+        {checking || busy ? (
+          <Text style={s.body}>A consultar os bancos…</Text>
+        ) : listed.length ? (
+          overview
+        ) : (
+          <Text style={s.body}>
+            {message ||
+              'Sem consultas disponíveis. Verifica as ligações em Bancos.'}
+          </Text>
+        )}
+        {!!listed.length && !!message && <UI.ErrorText message={message} />}
+        {warning && (
+          <Text style={s.small}>
+            Não foi possível guardar todo o histórico.
+          </Text>
+        )}
+      </>
+    );
   const query = (action: Action, bank?: Bank) => {
     if (setup)
       void run(async () => {
@@ -403,31 +493,13 @@ export function Banks({ uid }: { uid: string }) {
   };
   return (
     <>
-      <UI.Card style={{ backgroundColor: '#10584e', gap: 8, padding: 19 }}>
-        <Text style={{ color: '#ABF2D7', fontWeight: '700' }}>
-          {preview ? 'DEMONSTRAÇÃO · DADOS FICTÍCIOS' : 'PESSOAL · SÓ LEITURA'}
+      {listed.length ? overview : <Text style={s.heading}>Os meus bancos</Text>}
+      {warning && !preview && (
+        <Text style={s.small}>
+          Histórico local indisponível ou incompleto. Mantêm-se os dados
+          disponíveis da consulta.
         </Text>
-        <Text
-          style={{
-            fontWeight: '700',
-            fontSize: 28,
-            letterSpacing: -0.8,
-            color: 'white',
-          }}
-        >
-          {total
-            ? money({ currency: 'EUR', minor: combined })
-            : 'Os meus bancos'}
-        </Text>
-        <Text style={{ color: 'white', lineHeight: 20 }}>
-          {total
-            ? 'Soma dos saldos apresentados · ' +
-              overview.length +
-              ' conta(s). '
-            : ''}
-          Fora das contas partilhadas da casa. Sem pagamentos.
-        </Text>
-      </UI.Card>
+      )}
       {!demo && (
         <Button
           secondary
@@ -529,7 +601,10 @@ export function Banks({ uid }: { uid: string }) {
             <UI.Card>
               <Text style={s.small}>
                 Ao abrir, até 4 consultas automáticas bem-sucedidas por banco em
-                24 h. Os resultados ficam cifrados em memória até seis horas.
+                24 h. O acesso é revalidado ao abrir. O histórico fica cifrado
+                neste dispositivo até 180 dias de movimentos por ligação, com um
+                máximo de 3000 por conta. As consultas abrangem os últimos 30
+                dias. A renovação pode iniciar um novo histórico.
               </Text>
               <Text style={s.small}>
                 Atualizar manualmente não gasta esta quota. Aplicam-se os
@@ -537,6 +612,36 @@ export function Banks({ uid }: { uid: string }) {
                 manual, enviamos à Enable Banking o IP e dados técnicos do
                 cliente.
               </Text>
+              <Button
+                secondary
+                label="Apagar histórico multibanco local"
+                disabled={busy}
+                onPress={() =>
+                  Alert.alert(
+                    'Apagar histórico local?',
+                    'Os dados do banco e as notas não são alterados. Uma nova consulta volta a guardar os dados recebidos.',
+                    [
+                      { text: 'Cancelar' },
+                      {
+                        text: 'Apagar',
+                        onPress: () =>
+                          void run(async () => {
+                            await clearHistory(uid, fingerprint, alive);
+                            if (alive()) {
+                              saveHistory({});
+                              report(false);
+                              purgeBanks();
+                              clear();
+                              say(
+                                'Histórico apagado. Volta a abrir Bancos para consultar.',
+                              );
+                            }
+                          }),
+                      },
+                    ],
+                  )
+                }
+              />
               {(manage || !panel?.supported.length) && (
                 <Button
                   secondary
@@ -728,6 +833,7 @@ export function Banks({ uid }: { uid: string }) {
                             </Text>
                           )}
                           <BankRows
+                            changed={() => increment((n) => n + 1)}
                             key={[
                               uid,
                               fingerprint,

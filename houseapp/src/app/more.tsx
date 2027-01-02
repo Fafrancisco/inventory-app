@@ -113,7 +113,7 @@ export default function Screen() {
         </UI.Card>
         <UI.Card>
           <Text style={s.label}>
-            A Minha Casa · LAB 0.1.4 · Framework 0.5.0 · Fase 2.3.1
+            A Minha Casa · LAB 0.1.4 · Framework 0.5.0 · Fase 2.4.0
           </Text>
           <LabUpdates />
         </UI.Card>

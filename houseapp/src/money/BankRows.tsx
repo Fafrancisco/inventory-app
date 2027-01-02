@@ -67,7 +67,9 @@ export function BankRows({
   bank,
   device,
   preview,
+  changed,
 }: {
+  changed: () => void;
   a: Summary;
   uid: string;
   bank: Bank;
@@ -155,6 +157,7 @@ export function BankRows({
       else await storage.remove(key);
       if (live.current) {
         set(next);
+        changed();
         choose(-1);
         show(null);
         say(msg);
