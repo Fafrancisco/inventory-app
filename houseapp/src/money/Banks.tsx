@@ -1,3 +1,5 @@
+import { pending as pendingFile } from './picker';
+import { BankRows, BalanceInfo } from './BankRows';
 import { restore, purgeBanks } from './bankMemory';
 import { activeTicket, type Ticket } from './pairing';
 import { endpoint } from './device';
@@ -101,7 +103,18 @@ function decode(raw: unknown) {
         )
       )
         throw Error();
-      for (const v of a.balance ? [...a.rows, a.balance] : a.rows)
+      if (
+        a.diagnostic &&
+        !['ok', 'invalid', 'empty', 'multiple', 'unsupported'].includes(
+          a.diagnostic,
+        )
+      )
+        throw Error();
+      for (const v of [
+        ...a.rows,
+        ...(a.balance ? [a.balance] : []),
+        ...(a.otherBalance ? [a.otherBalance] : []),
+      ])
         if (
           !Number.isSafeInteger(v.minor) ||
           !['EUR', 'GBP', 'USD', 'CHF'].includes(v.currency)
@@ -269,6 +282,12 @@ export function Banks({ uid }: { uid: string }) {
           : l;
       }),
     }));
+    if (
+      pendingFile?.uid === uid &&
+      pendingFile.scope &&
+      pendingFile.expires > Date.now()
+    )
+      select('Trade Republic');
     now(Date.now());
   }
   async function run(work: () => Promise<void>) {
@@ -569,11 +588,14 @@ export function Banks({ uid }: { uid: string }) {
                           ? ['CLAV', 'ITAV'].includes(account.balance.type)
                             ? 'Saldo disponível'
                             : 'Saldo contabilístico'
-                          : 'Saldo indisponível'}
+                          : account.otherBalance
+                            ? 'Saldo indicativo'
+                            : 'Saldo indisponível'}
                       </Text>
                       {account.balance && (
                         <Text style={s.heading}>{money(account.balance)}</Text>
                       )}
+                      <BalanceInfo a={account} />
                       {selected === bank && (
                         <>
                           <Text style={s.label}>
@@ -613,31 +635,22 @@ export function Banks({ uid }: { uid: string }) {
                               Sem movimentos apresentados.
                             </Text>
                           )}
-                          {account.rows.map((r, j) => (
-                            <View
-                              key={j}
-                              style={{
-                                paddingVertical: 8,
-                                borderBottomWidth: 1,
-                                borderColor: c.border,
-                              }}
-                            >
-                              <Text style={s.label}>{r.description}</Text>
-                              <Text
-                                style={{
-                                  color: r.minor < 0 ? c.amber : c.primary,
-                                }}
-                              >
-                                {r.date.split('-').reverse().join('/')}
-                                {r.dateKind === 'value'
-                                  ? ' (data-valor)'
-                                  : r.dateKind === 'transaction'
-                                    ? ' (operação)'
-                                    : ''}{' '}
-                                · {money(r)}
-                              </Text>
-                            </View>
-                          ))}
+                          <BankRows
+                            key={[
+                              uid,
+                              fingerprint,
+                              bank,
+                              account.scope,
+                              i,
+                              x.updated,
+                              preview,
+                            ].join('.')}
+                            a={account}
+                            uid={uid}
+                            device={fingerprint}
+                            bank={bank}
+                            preview={preview}
+                          />
                         </>
                       )}
                     </View>

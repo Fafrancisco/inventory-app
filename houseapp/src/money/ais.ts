@@ -5,6 +5,7 @@ export const institutions = [
 ] as const;
 export type Bank = (typeof institutions)[number];
 export type Entry = {
+  token?: string;
   date: string;
   dateKind?: 'transaction' | 'value';
   minor: number;
@@ -20,6 +21,9 @@ export type Rejection =
   | 'direction'
   | 'conflict';
 export type Summary = {
+  scope?: string;
+  otherBalance?: { minor: number; currency: string; type: string };
+  diagnostic?: 'empty' | 'invalid' | 'multiple' | 'unsupported' | 'ok';
   rejected?: Partial<Record<Rejection, number>>;
   balance: { minor: number; currency: string; type: string } | null;
   rows: Entry[];

@@ -1,5 +1,15 @@
 # A Minha Casa · LAB 0.1.4
 
+## 2.2.11 · Complementar sem criar movimentos
+
+Em Finanças → Bancos → Trade Republic, atualiza uma vez para obter a identificação opaca desta conta e abre Ver movimentos → Complementar com extrato. O seletor Android pode bloquear a app. Regressa à mesma conta em dois minutos e escolhe Rever extrato selecionado. Confirma as descrições antes de aplicar. O importador geral de Extratos continua separado e cria lançamentos no livro da casa.
+
+- EUR, até 2 MB e 300 movimentos. CSV ou primeira folha XLSX com Data, Descrição e Valor com sinal ou colunas de entrada e saída. PDF com texto simples ou mapas Unicode suportados, data e valor com sinal ou variação confirmada pelo saldo anterior. A primeira linha sem sinal e sem saldo anterior é ignorada. Sem OCR, documentos protegidos ou garantia de leitura de todos os modelos.
+- Apenas datas de contabilização e montantes com sinal que coincidam uma única vez de cada lado numa consulta completa. Confere a conta escolhida. Não se comparam IBAN. Não se criam movimentos. Notas e descrições anteriores são preservadas.
+- As notas ficam no armazenamento seguro da app-framework deste dispositivo, separadas por utilizador, dispositivo e ligação. Quando o banco não fornece referência, a associação depende de a combinação de data, moeda e valor continuar única. Ao renovar a ligação, o identificador pode mudar. Para eliminar notas, usa Limpar notas desta conta antes de revogar o acesso. O ficheiro não é enviado ao servidor nem guardado no livro partilhado.
+- Os diagnósticos distinguem saldo ausente, inválido, ambíguo e não suportado. Saldos indicativos não entram no total. Sem alteração de permissões bancárias ou de dependências nativas.
+
+
 ## OTA 2.2.6 · Retomar a sessão
 
 Com uma sessão guardada, o pedido de desbloqueio aparece ao abrir, ao regressar do segundo plano e após o tempo de inatividade. Cancelar permite repetir manualmente. O cadeado manual mantém a casa fechada. Testar o regresso a Finanças → Bancos e a Mais → Definições. A app só memoriza os nomes dos ecrãs no mesmo processo e para o mesmo perfil. Não recupera dados dos formulários nem repete operações.

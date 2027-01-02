@@ -110,6 +110,7 @@ test('opening Banks automatically signs once, never auto-enrols or retries on ca
       },
       'react/jsx-runtime': { jsx, jsxs: jsx },
       './ais': ais,
+      './picker': {},
       '../controls': { UI: {} },
       '../inventory/theme': { s: {}, theme: {} },
       '../google': { currentWorkspace: () => ({ scope: { userId: mode } }) },

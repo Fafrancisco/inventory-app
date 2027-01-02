@@ -307,7 +307,9 @@ export function Wallet({ lock }: { lock: () => void }) {
     };
   }, [uid, demo]);
   const file =
-    pending?.uid === uid && pending.expires > Date.now() ? pending : undefined;
+    !pending?.scope && pending?.uid === uid && pending.expires > Date.now()
+      ? pending
+      : undefined;
   function submit() {
     try {
       if (page === 'Nova conta') {

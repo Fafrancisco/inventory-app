@@ -1,3 +1,4 @@
+import { statementText } from './statementText.ts';
 import { unzipSync, unzlibSync, strFromU8 } from 'fflate';
 import { DOMParser } from '@xmldom/xmldom';
 const limit = 2_000_000;
@@ -43,10 +44,11 @@ function sheet(bytes: Uint8Array) {
   });
 }
 // Deliberately narrow PDF subset. Never evaluate embedded actions or send documents off-device.
-function pdf(bytes: Uint8Array) {
+function pdf(bytes: Uint8Array, statement = false) {
   const raw = strFromU8(bytes, true);
   if (raw.includes('/Encrypt')) throw Error();
   const lines: string[] = [];
+  const streams = new Map<string, string>();
   let remaining = limit;
   const marker = /\bstream\r?\n/g;
   while (marker.exec(raw)) {
@@ -71,6 +73,12 @@ function pdf(bytes: Uint8Array) {
       : strFromU8(data, true);
     remaining -= content.length;
     if (remaining < 0) throw Error();
+    if (statement) {
+      if (streams.size >= 512) throw Error();
+      const id = dict.match(/(\d+)\s+\d+\s+obj\b/)?.[1] ?? 's' + start;
+      streams.set(id, content);
+      continue;
+    }
     let line = '';
     for (const m of content.matchAll(
       /\(((?:\\[\s\S]|[^()\\])*)\)|\b(?:ET|Td|TD|Tm)\b|T\*/g,
@@ -87,6 +95,7 @@ function pdf(bytes: Uint8Array) {
       }
     }
   }
+  if (statement) return statementText(raw, streams);
   return lines.map((line) => {
     const m = line.match(
       /^(\d{1,4}[-/]\d\d?[-/]\d{1,4})\s+(.+?)\s+([+-]?\d[.\d]*[,.]\d\d)(?:\s*€| EUR)?$/,
@@ -125,13 +134,13 @@ function csv(text: string) {
     return [...cells, value.trim()];
   });
 }
-export function readTable(input: Uint8Array | string) {
+export function readTable(input: Uint8Array | string, statement = false) {
   if (!input.length || input.length > limit) throw Error();
   if (typeof input !== 'string') {
     if (input[0] === 80 && input[1] === 75)
       return { source: 'XLSX', table: sheet(input) } as const;
     if (strFromU8(input.slice(0, 5), true) === '%PDF-')
-      return { source: 'PDF', table: pdf(input) } as const;
+      return { source: 'PDF', table: pdf(input, statement) } as const;
     const s = strFromU8(input);
     input = s.includes('\uFFFD') ? strFromU8(input, true) : s;
   }
