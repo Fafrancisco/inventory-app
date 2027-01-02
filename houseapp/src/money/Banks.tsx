@@ -1,3 +1,5 @@
+import { PersonalVault } from './PersonalVault';
+import type { Folders } from './archive';
 import { Multibank } from './Multibank';
 import { updateHistory, clearHistory } from './history';
 import type { History } from './consolidate';
@@ -151,6 +153,7 @@ export function Banks({
   uid: string;
   compact?: boolean;
 }) {
+  const [folders, change] = useState<Folders>({});
   const [history, saveHistory] = useState<History>({}),
     [warning, report] = useState(false),
     [version, increment] = useState(0);
@@ -193,6 +196,7 @@ export function Banks({
     setPC(null);
     setTicket(null);
     setPanel(null);
+    change({});
     saveHistory({});
     select(null);
   }
@@ -371,6 +375,7 @@ export function Banks({
     if (
       pendingFile?.uid === uid &&
       pendingFile.scope &&
+      !pendingFile.scope.startsWith('annual.') &&
       pendingFile.expires > Date.now()
     )
       select('Trade Republic');
@@ -456,6 +461,7 @@ export function Banks({
         preview,
         ...listed.map((l) => [l.bank, l.until, l.accounts.map((a) => a.scope)]),
       ])}
+      folders={preview ? {} : folders}
       links={listed}
       uid={preview ? 'demo' : uid}
       device={fingerprint}
@@ -494,6 +500,16 @@ export function Banks({
   return (
     <>
       {listed.length ? overview : <Text style={s.heading}>Os meus bancos</Text>}
+      {!preview && setup && !checking && fingerprint && panel && (
+        <PersonalVault
+          uid={uid}
+          device={fingerprint}
+          links={listed}
+          history={history}
+          folders={folders}
+          change={change}
+        />
+      )}
       {warning && !preview && (
         <Text style={s.small}>
           Histórico local indisponível ou incompleto. Mantêm-se os dados
@@ -506,6 +522,7 @@ export function Banks({
           disabled={busy || !!pc}
           label={preview ? 'Voltar à área pessoal' : 'Ver demonstração'}
           onPress={() => {
+            change({});
             show(!preview);
             select(null);
             say('');

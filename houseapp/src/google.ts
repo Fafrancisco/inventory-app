@@ -436,3 +436,33 @@ export async function givenName(uid: string) {
     ? name.trim().split(/\s+/)[0].slice(0, 18)
     : '';
 }
+
+// A separate owner-only RPC. Never call the shared household ledger with bank data.
+export async function exchangeVault(
+  uid: string,
+  expected: number,
+  payload: string | null,
+) {
+  const lease = currentWorkspace(),
+    auth = active;
+  if (!auth || !lease || lease.scope.userId !== uid) throw Error('session');
+  const { data, error } = await timed(
+    async (signal) =>
+      await auth.client
+        .rpc('finance_lab_vault', { expected, payload })
+        .abortSignal(signal),
+    lease.signal,
+  );
+  if (
+    error ||
+    !lease.isCurrent() ||
+    auth !== active ||
+    data?.uid !== uid ||
+    !Number.isSafeInteger(data.rev) ||
+    data.rev < 0
+  )
+    throw Error('access');
+  if (payload !== null && (!data.saved || data.rev !== expected + 1))
+    throw Error('conflict');
+  return { rev: data.rev as number, box: data.box as string | null };
+}

@@ -1,1 +1,1 @@
-0.1.4 · OTA 11 · Fase 2.4.0 · Consolidação multibanco pessoal
+0.1.4 · OTA 12 · Fase 2.4.3 · Cofre pessoal e extratos anuais

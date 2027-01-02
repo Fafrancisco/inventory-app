@@ -1,3 +1,4 @@
+import { combine, classify, type Folders } from './archive';
 import { useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, ScrollView } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -61,8 +62,9 @@ function Choices({
     </ScrollView>
   );
 }
-const periods = ['7 dias', '30 dias', '90 dias', '180 dias'];
+const periods = ['7 dias', '30 dias', '90 dias', '180 dias', '2026'];
 export function Multibank({
+  folders,
   links,
   history,
   uid,
@@ -70,6 +72,7 @@ export function Multibank({
   version,
   compact = false,
 }: {
+  folders: Folders;
   links: Connection[];
   history: History;
   uid: string;
@@ -90,19 +93,32 @@ export function Multibank({
     () =>
       links.flatMap((x) =>
         x.accounts.map((a, i) => {
+          const folder = a.scope ? folders[a.scope] : undefined;
           const past = history[x.bank]?.past.find((p) => p.scope === a.scope);
+          const live = past?.rows ?? a.rows;
+          const joined =
+            folder && folder.bank === x.bank
+              ? combine(
+                  folder,
+                  live,
+                  new Date(x.updated - 29 * 86400000)
+                    .toISOString()
+                    .slice(0, 10),
+                )
+              : null;
           return {
             bank: x.bank,
             name: x.bank + ' · ' + (i + 1),
             balance: a.balance,
             points: past?.points ?? [],
             a,
-            rows: past?.rows ?? a.rows,
+            rows: joined?.rows ?? live,
+            ambiguous: joined?.ambiguous,
             incomplete: past?.incomplete || a.partial || a.skipped > 0,
           };
         }),
       ),
-    [links, history],
+    [links, history, folders],
   );
   const scopes = JSON.stringify(accounts.map((x) => x.a.scope).filter(Boolean));
   useEffect(() => {
@@ -160,7 +176,7 @@ export function Multibank({
               bank: x.bank,
               account: x.name,
               title: note?.text || lineTitle(r),
-              category: note?.category || 'Sem categoria',
+              category: note?.category || classify(r) || 'Sem categoria',
             };
           });
         }),
@@ -179,13 +195,19 @@ export function Multibank({
           .reduce((n, x) => n + x.count, 0)
       : 1;
   const { subtotal, count, complete, series } = aggregate(selected, expected);
-  const from = dateOf(Date.now() - (parseInt(period, 10) - 1) * day);
-  const graph = series.filter((p) => p.date >= from);
+  const from =
+    period === '2026'
+      ? '2026-01-01'
+      : dateOf(Date.now() - (parseInt(period, 10) - 1) * day);
+  const graph = series.filter(
+    (p) => p.date >= from && (period !== '2026' || p.date < '2027-01-01'),
+  );
   const lo = Math.min(...graph.map((x) => x.minor)),
     hi = Math.max(...graph.map((x) => x.minor));
   const rows = all.filter(
     (r) =>
       r.date >= from &&
+      (period !== '2026' || r.date < '2027-01-01') &&
       (bank === 'Todos' || r.bank === bank) &&
       (account === 'Todas' || r.account === account),
   );
@@ -371,6 +393,18 @@ export function Multibank({
               {filtered.length} movimentos · {period}
             </Text>
           </>
+        )}
+        {selected.some((x) => x.ambiguous) && (
+          <Text style={s.small}>
+            Há correspondências ambíguas. A lista privilegia os extratos e
+            conserva as duas fontes.
+          </Text>
+        )}
+        {period === '2026' && (
+          <Text style={s.small}>
+            Movimentos de 2026 · o saldo no topo é atual. As categorias
+            automáticas são sugestões locais.
+          </Text>
         )}
         {error && <Text style={s.small}>Notas locais indisponíveis.</Text>}
         {(selected.some((x) => x.incomplete) || selected.length < expected) && (
