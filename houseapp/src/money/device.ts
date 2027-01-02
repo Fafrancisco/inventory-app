@@ -9,6 +9,8 @@ export const endpoint =
   'https://banking-service-lab.filipealexandrefrancisco.workers.dev';
 type Command =
   | Action
+  | 'pushOn'
+  | 'pushOff'
   | 'enroll'
   | 'approve'
   | 'remove'
@@ -16,7 +18,13 @@ type Command =
   | 'recover'
   | 'resume'
   | 'deny';
-type Args = { bank?: Bank; otp?: string; recovery?: string; target?: string };
+type Args = {
+  ticket?: string;
+  bank?: Bank;
+  otp?: string;
+  recovery?: string;
+  target?: string;
+};
 export type Security = {
   id: string;
   primary: boolean;
@@ -24,9 +32,13 @@ export type Security = {
   recoveryReady: boolean;
   devices: string[];
   pending: string[];
+  requests?: import('./pairing').Ticket[];
+  pushEnabled?: boolean;
   audit: { time: number; event: string; id: string }[];
 };
 const titles: Record<Command, string> = {
+  pushOn: 'Ativar avisos de pedidos',
+  pushOff: 'Desativar avisos',
   status: 'Consultar ligações e dispositivos',
   catalogue: 'Validar catálogo de bancos',
   connect: 'Iniciar autorização de leitura',
@@ -60,6 +72,9 @@ export async function identity(uid: string) {
 export async function eraseKey(uid: string) {
   await keys.erase(await hash('lab-banking-v2/' + uid));
 }
+// A native biometric prompt can temporarily take Android window focus.
+let promptSignal: AbortSignal | undefined;
+export const signing = () => !!promptSignal && !promptSignal.aborted;
 export async function sendSigned<T>(
   uid: string,
   signal: AbortSignal,
@@ -90,18 +105,23 @@ export async function sendSigned<T>(
   if (!valid()) throw Error('access');
   let signature: string;
   try {
+    promptSignal = signal;
     signature = await keys.sign(
       user,
       proof,
       titles[action] +
         (args.bank
           ? ' · ' + args.bank
-          : args.target
-            ? ' · ' + args.target.slice(0, 16)
-            : ''),
+          : args.ticket
+            ? ' · ' + args.ticket.slice(0, 8).toUpperCase()
+            : args.target
+              ? ' · ' + args.target.slice(0, 16)
+              : ''),
     );
   } catch {
     throw Error('device');
+  } finally {
+    if (promptSignal === signal) promptSignal = undefined;
   }
   if (!valid()) throw Error('access');
   const client = createHttpClient({ origin: endpoint, timeoutMs: 55000 });

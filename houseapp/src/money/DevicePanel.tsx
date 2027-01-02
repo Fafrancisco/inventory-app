@@ -1,3 +1,5 @@
+import { Requests, Waiting } from './PairingViews';
+import { activeTicket, type Ticket } from './pairing';
 import { useState } from 'react';
 import { Alert, Text, Linking } from 'react-native';
 import { UI, Button } from '../controls';
@@ -5,6 +7,8 @@ import { s } from '../inventory/theme';
 import { endpoint, type Security } from './device';
 
 type Op =
+  | 'pushOn'
+  | 'pushOff'
   | 'enroll'
   | 'recover'
   | 'freeze'
@@ -15,6 +19,8 @@ type Op =
   | 'status';
 export function DevicePanel({
   id,
+  ticket,
+  clock,
   security,
   busy,
   identify,
@@ -22,12 +28,14 @@ export function DevicePanel({
   clear,
 }: {
   id: string;
+  ticket: Ticket | null;
+  clock: number;
   security: Security | null;
   busy: boolean;
   identify: () => void;
   act: (
     op: Op,
-    args: { target?: string; otp?: string; recovery?: string },
+    args: { ticket?: string; target?: string; otp?: string; recovery?: string },
   ) => void;
   clear: () => void;
 }) {
@@ -69,16 +77,6 @@ export function DevicePanel({
             Cada pedido exige biometria forte. Usa o mesmo perfil Google e um
             autenticador independente para registar ou recuperar um dispositivo.
           </Text>
-          <Button
-            secondary
-            disabled={busy}
-            label="Abrir guia do conector"
-            onPress={() =>
-              void Linking.openURL(endpoint).catch(() =>
-                Alert.alert('Guia indisponível'),
-              )
-            }
-          />
           {!id ? (
             <Button
               disabled={busy}
@@ -87,17 +85,33 @@ export function DevicePanel({
             />
           ) : (
             <>
-              <Text style={s.label}>
-                Identificação · PAIR_HASH apenas no primeiro registo
-              </Text>
-              <Text selectable style={s.small}>
-                {id}
-              </Text>
-              <Text style={s.small}>
-                Usa apenas contas próprias, Workers Free e Enable Banking
-                restrita a AIS. Num segundo dispositivo, compara a identificação
-                e aprova no principal. Depois toca em Verificar acesso.
-              </Text>
+              {activeTicket(ticket, clock) ? (
+                <Waiting ticket={ticket} />
+              ) : (
+                <>
+                  {ticket && (
+                    <Text style={s.body}>
+                      Pedido expirado. Pede um novo registo.
+                    </Text>
+                  )}
+                  <Text style={s.small}>Dispositivo · …{id.slice(-8)}</Text>
+                  <Button
+                    secondary
+                    disabled={busy}
+                    label="Configurar Cloudflare · primeira vez"
+                    onPress={() =>
+                      void Linking.openURL(endpoint + '/#' + id).catch(() =>
+                        Alert.alert('Assistente indisponível'),
+                      )
+                    }
+                  />
+                  <Text style={s.small}>
+                    Só o primeiro dispositivo precisa do assistente. Nos
+                    seguintes, pede o registo para mostrar o QR e avisar o
+                    principal.
+                  </Text>
+                </>
+              )}
               <Button
                 disabled={busy}
                 secondary
@@ -139,7 +153,7 @@ export function DevicePanel({
               ) : (
                 <Button
                   disabled={busy || !valid}
-                  label="Confirmar plano gratuito e pedir registo"
+                  label="Registar ou associar dispositivo"
                   onPress={() => command('enroll')}
                 />
               )}
@@ -176,41 +190,33 @@ export function DevicePanel({
             label="Verificar dispositivos e pedidos"
             onPress={() => command('status')}
           />
-          {security.primary &&
-            security.pending.map((target) => (
-              <UI.Card key={target}>
-                <Text style={s.label}>
-                  Pedido de acesso · compara todos os caracteres
-                </Text>
-                <Text selectable style={s.small}>
-                  {target}
-                </Text>
-                <Button
-                  disabled={busy || security.locked}
-                  label="Aprovar dispositivo"
-                  onPress={() =>
-                    Alert.alert(
-                      'Confirmar identificação',
-                      target +
-                        '\nSó aprova se corresponder ao teu novo dispositivo.',
-                      [
-                        { text: 'Cancelar' },
-                        {
-                          text: 'Aprovar',
-                          onPress: () => command('approve', target),
-                        },
-                      ],
-                    )
-                  }
-                />
-                <Button
-                  secondary
-                  disabled={busy}
-                  label="Recusar"
-                  onPress={() => command('deny', target)}
-                />
-              </UI.Card>
-            ))}
+          {security.primary && !security.locked && (
+            <>
+              <Requests
+                busy={busy}
+                requests={(security.requests ?? []).filter((r) =>
+                  activeTicket(r, clock),
+                )}
+                answer={(op, r) => act(op, { target: r.id, ticket: r.ticket })}
+              />
+              <Button
+                secondary
+                disabled={busy}
+                label={
+                  security.pushEnabled
+                    ? 'Desativar avisos'
+                    : 'Ativar avisos no Chrome'
+                }
+                onPress={() =>
+                  command(security.pushEnabled ? 'pushOff' : 'pushOn')
+                }
+              />
+              <Text style={s.small}>
+                Os avisos são opcionais. Depois de os ativares no Chrome,
+                verifica os pedidos aqui.
+              </Text>
+            </>
+          )}
           {!security.locked ? (
             <Button
               disabled={busy}
@@ -277,8 +283,8 @@ export function DevicePanel({
               ))}
               {!security.recoveryReady && (
                 <Text style={s.body}>
-                  Código de recuperação usado. Configura um novo resumo na
-                  Cloudflare.
+                  Código de recuperação usado. Guarda um novo resumo no Worker
+                  antes de precisares de recuperar outra vez.
                 </Text>
               )}
               <Button secondary label="Limpar dados do ecrã" onPress={clear} />

@@ -1,3 +1,4 @@
+import { signing } from '../money/device';
 import { Wallet } from '../money/Wallet';
 import { record } from '../lab';
 import { useCallback, useRef, useState } from 'react';
@@ -13,6 +14,7 @@ import { screenGate } from '../security';
 function Protected() {
   usePreventScreenCapture('finance-lab');
   const gate = useRef(screenGate(Date.now)).current;
+  const [hidden, hide] = useState(false);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -21,6 +23,7 @@ function Protected() {
     attempt.current++;
     gate.lock();
     setBusy(false);
+    hide(false);
     setOpen(false);
     setError('');
   }, [gate]);
@@ -30,8 +33,12 @@ function Protected() {
         if (next !== 'active') lock();
       });
       const blur = AppState.addEventListener('blur', () => {
-        if (gate.allowed()) lock();
+        if (gate.allowed()) {
+          if (signing()) hide(true);
+          else lock();
+        }
       });
+      const focus = AppState.addEventListener('focus', () => hide(false));
       const timer = setInterval(() => {
         if (!gate.allowed()) setOpen(false);
       }, 500);
@@ -39,6 +46,7 @@ function Protected() {
         clearInterval(timer);
         state.remove();
         blur.remove();
+        focus.remove();
         lock();
       };
     }, [gate, lock]),
@@ -67,7 +75,14 @@ function Protected() {
         onTouchStart={() => gate.touch()}
       >
         {open ? (
-          <Wallet lock={lock} />
+          <View
+            style={{ flex: 1, opacity: hidden ? 0 : 1 }}
+            pointerEvents={hidden ? 'none' : 'auto'}
+            accessibilityElementsHidden={hidden}
+            importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
+          >
+            <Wallet lock={lock} />
+          </View>
         ) : (
           <>
             <Text style={s.title}>Finanças</Text>

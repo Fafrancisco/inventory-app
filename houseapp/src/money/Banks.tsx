@@ -1,3 +1,5 @@
+import { activeTicket, type Ticket } from './pairing';
+import { endpoint } from './device';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Linking, Text, View } from 'react-native';
 import { identity, eraseKey, sendSigned, type Security } from './device';
@@ -106,12 +108,14 @@ export function Banks({ uid }: { uid: string }) {
     [message, say] = useState(''),
     [busy, wait] = useState(false),
     [selected, select] = useState<Bank | null>(null);
+  const [ticket, setTicket] = useState<Ticket | null>(null);
   const [clock, now] = useState(Date.now);
   const task = useRef(new AbortController());
   const working = useRef(false);
   const alive = () =>
     !task.current.signal.aborted && currentWorkspace()?.scope.userId === uid;
   function clear() {
+    setTicket(null);
     setPanel(null);
     select(null);
   }
@@ -126,10 +130,18 @@ export function Banks({ uid }: { uid: string }) {
       args,
       (raw) => {
         const r = raw as {
+          pushToken?: string;
           problem?: string;
           security?: Security;
           link?: string;
         };
+        if (
+          action === 'enroll' &&
+          r.problem === 'pending' &&
+          activeTicket(r, Date.now()) &&
+          r.id === fingerprint
+        )
+          return { waiting: r as Ticket };
         if (r.problem) return { problem: r.problem };
         if (
           !r.security ||
@@ -138,14 +150,33 @@ export function Banks({ uid }: { uid: string }) {
           !Array.isArray(r.security.audit)
         )
           throw Error();
-        return { security: r.security, value: decode(raw) };
+        return {
+          security: r.security,
+          value: decode(raw),
+          pushToken: r.pushToken,
+        };
       },
     );
     if (!alive()) return;
+    if (response.waiting) {
+      now(Date.now());
+      setTicket(response.waiting);
+      return;
+    }
     if (response.problem) throw Error(response.problem);
     const state = response.security;
     if (!state || !response.value) throw Error('access');
+    now(Date.now());
+    setTicket(null);
     secure(state);
+    if (
+      action === 'pushOn' &&
+      response.pushToken &&
+      /^[a-f0-9]{64}\.[a-zA-Z0-9_-]{87}$/.test(response.pushToken)
+    ) {
+      await Linking.openURL(endpoint + '/alerts/#' + response.pushToken);
+      if (!alive()) return;
+    }
     setHash(state.id);
     if (state.locked) {
       clear();
@@ -185,7 +216,7 @@ export function Banks({ uid }: { uid: string }) {
         say(Object.hasOwn(messages, code) ? messages[code] : messages.provider);
         if (['access', 'locked', 'pending'].includes(code)) {
           secure(null);
-          clear();
+          if (!ticket || code !== 'access') clear();
         }
       }
     } finally {
@@ -197,6 +228,11 @@ export function Banks({ uid }: { uid: string }) {
     const ctrl = new AbortController();
     task.current = ctrl;
     if (!demo) {
+      void identity(uid)
+        .then((info) => {
+          if (!ctrl.signal.aborted && alive()) setHash(info.id);
+        })
+        .catch(() => {});
       const legacy = 'house.lab.ais.v1.' + uid;
       void device
         .read(legacy)
@@ -280,6 +316,8 @@ export function Banks({ uid }: { uid: string }) {
         <>
           <DevicePanel
             id={fingerprint}
+            ticket={ticket}
+            clock={clock}
             busy={busy}
             security={security}
             clear={clear}

@@ -86,6 +86,7 @@ function harness() {
       (x) => x,
     );
   return {
+    signing: exports.signing,
     call,
     logout: () => {
       current = undefined;
@@ -107,9 +108,11 @@ test('another profile, cancelled prompt or logout during signing never sends', a
   const h = harness();
   await assert.rejects(h.call('other'));
   h.native.sign = async () => {
+    assert.ok(h.signing());
     throw Error();
   };
   await assert.rejects(h.call(), /device/);
+  assert.equal(h.signing(), false);
   h.native.sign = async () => {
     h.logout();
     return 'stale';
