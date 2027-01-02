@@ -13,6 +13,7 @@ import { s, theme as c } from '../inventory/theme';
 import { currentWorkspace } from '../google';
 import {
   institutions,
+  manualDeadline,
   bankURL,
   demoPanel,
   type Rejection,
@@ -45,7 +46,7 @@ const messages: Record<string, string> = {
     'Acesso não confirmado. Verifica a autorização no banco e a configuração pessoal.',
   config:
     'Aplicação inativa ou configuração inválida. Confirma que só o serviço AIS está ativo, verifica a conta associada e o endereço de retorno.',
-  quota: 'Limite de consultas atingido. Tenta mais tarde.',
+  quota: 'O banco ou a Enable Banking limitou a última consulta.',
   expired: 'Consentimento expirado. Volta a autorizar a consulta.',
   unsupported: 'O catálogo pessoal não confirmou este banco.',
   provider: 'Falha de comunicação. Verifica a ligação e volta a tentar.',
@@ -136,6 +137,17 @@ export function Banks({ uid }: { uid: string }) {
     [selected, select] = useState<Bank | null>(null);
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [clock, now] = useState(Date.now);
+  useEffect(() => {
+    const next = Math.min(
+      ...(panel?.links.map(manualDeadline).filter((t) => t > clock) ?? []),
+    );
+    if (!Number.isFinite(next) || next - clock > 30000) return;
+    const timeout = setTimeout(
+      () => now(Date.now()),
+      Math.max(1, next - Date.now()),
+    );
+    return () => clearTimeout(timeout);
+  }, [panel, clock]);
   const task = useRef(new AbortController());
   const working = useRef(false);
   const alive = () =>
@@ -457,8 +469,14 @@ export function Banks({ uid }: { uid: string }) {
           {setup && (
             <UI.Card>
               <Text style={s.small}>
-                Atualização automática ao abrir, até quatro consultas por banco
-                em 24 h. Os resultados ficam cifrados em memória até seis horas.
+                Ao abrir, até 4 consultas automáticas bem-sucedidas por banco em
+                24 h. Os resultados ficam cifrados em memória até seis horas.
+              </Text>
+              <Text style={s.small}>
+                Atualizar manualmente não gasta esta quota. Aplicam-se os
+                limites do banco e da Enable Banking. Para identificar o pedido
+                manual, enviamos à Enable Banking o IP e dados técnicos do
+                cliente.
               </Text>
               {(manage || !panel?.supported.length) && (
                 <Button
@@ -486,6 +504,7 @@ export function Banks({ uid }: { uid: string }) {
         )
         .map((bank) => {
           const x = listed.find((l) => l.bank === bank);
+          const retryAt = x ? manualDeadline(x) : 0;
           const supported = current?.supported.includes(bank);
           return (
             <UI.Card key={bank}>
@@ -643,10 +662,10 @@ export function Banks({ uid }: { uid: string }) {
                         </Text>
                       )}
                       <Button
-                        disabled={busy || clock < x.next}
+                        disabled={busy || clock < retryAt}
                         label={
-                          x.next > clock
-                            ? 'Nova consulta após ' + date(x.next)
+                          retryAt > clock
+                            ? 'Limite externo até ' + date(retryAt)
                             : 'Atualizar saldo e movimentos'
                         }
                         onPress={() => query('refresh', bank)}

@@ -150,3 +150,13 @@ test('opening Banks automatically signs once, never auto-enrols or retries on ca
     assert.equal(writes, mode === 'member' ? 1 : 0);
   }
 });
+test('manual button ignores legacy counters and automatic schedule, honours only external manual deadlines', () => {
+  const next = Date.now() + 86400000;
+  assert.equal(ais.manualDeadline({ next }), 0);
+  assert.equal(
+    ais.manualDeadline({ next: 0, autoNext: next, problem: 'quota' }),
+    0,
+  );
+  assert.equal(ais.manualDeadline({ next, autoNext: 0 }), next);
+  assert.equal(ais.manualDeadline({ next: NaN, autoNext: 0 }), 0);
+});

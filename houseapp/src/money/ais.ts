@@ -35,7 +35,16 @@ export type Connection = {
   problem?: string;
   count: number;
   next: number;
+  autoNext?: number;
 };
+// Older services sent a mixed quota in next. Only use the split contract.
+export function manualDeadline(link: Connection): number {
+  return Number.isSafeInteger(link.autoNext) &&
+    Number.isSafeInteger(link.next) &&
+    link.next > 0
+    ? link.next
+    : 0;
+}
 export type Panel = { links: Connection[]; supported: Bank[] };
 export type Action = 'status' | 'refresh' | 'connect' | 'revoke' | 'catalogue';
 type Amount = { amount?: string; currency?: string };
@@ -202,7 +211,8 @@ export function demoPanel(): Panel {
       count: 1,
       until: now + 30 * 86400000,
       updated: now,
-      next: now + 21600000,
+      next: 0,
+      autoNext: now + 21600000,
       accounts: [
         normalize(
           [
