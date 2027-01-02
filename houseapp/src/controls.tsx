@@ -4,25 +4,29 @@ import type { ComponentProps } from 'react';
 import type { TextInputProps } from 'react-native';
 import { theme as c, s } from './inventory/theme';
 
-export const UI = createNativeUI(
-  createTheme({
-    colors: {
-      background: c.surface,
-      surface: c.surface,
-      text: c.ink,
-      muted: c.muted,
-      primary: c.primary,
-      onPrimary: c.surface,
-      tint: c.highlight,
-      border: c.border,
-      input: c.surface,
-      error: c.error,
-      focus: c.primary,
-      track: c.soft,
-    },
-    radius: { button: 16 },
-    touch: 48,
-  }),
+import { themed } from './appearance';
+export const UI = themed(() =>
+  createNativeUI(
+    createTheme({
+      colors: {
+        background: c.soft,
+        surface: c.surface,
+        text: c.ink,
+        muted: c.muted,
+        primary: c.primary,
+        onPrimary: c.surface,
+        tint: c.highlight,
+        border: c.border,
+        input: c.surface,
+        error: c.error,
+        focus: c.primary,
+        track: c.soft,
+      },
+      radius: { button: 15, card: 20, field: 14, tab: 16 },
+      text: { weight: '700', body: 15 },
+      touch: 48,
+    }),
+  ),
 );
 type Glyph = ComponentProps<typeof Icon>['name'];
 type Action = {
@@ -82,4 +86,6 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
     />
   );
 }
-export const ErrorText = UI.ErrorText;
+export function ErrorText(props: ComponentProps<typeof UI.ErrorText>) {
+  return <UI.ErrorText {...props} />;
+}

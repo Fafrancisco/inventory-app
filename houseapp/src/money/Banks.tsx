@@ -142,6 +142,7 @@ export function Banks({ uid }: { uid: string }) {
     [panel, setPanel] = useState<Panel | null>(null),
     [security, secure] = useState<Security | null>(null);
   const setup = security && !security.locked;
+  const [details, explain] = useState(false);
   const [manage, manageDevices] = useState(false);
   const [checking, check] = useState(!demo),
     [configure, showSetup] = useState(false),
@@ -402,12 +403,21 @@ export function Banks({ uid }: { uid: string }) {
   };
   return (
     <>
-      <UI.Card style={{ backgroundColor: '#104C57', gap: 9 }}>
+      <UI.Card style={{ backgroundColor: '#10584e', gap: 8, padding: 19 }}>
         <Text style={{ color: '#ABF2D7', fontWeight: '700' }}>
           {preview ? 'DEMONSTRAÇÃO · DADOS FICTÍCIOS' : 'PESSOAL · SÓ LEITURA'}
         </Text>
-        <Text style={{ fontWeight: '700', fontSize: 24, color: 'white' }}>
-          {total ? money({ currency: 'EUR', minor: combined }) : 'Bancos'}
+        <Text
+          style={{
+            fontWeight: '700',
+            fontSize: 28,
+            letterSpacing: -0.8,
+            color: 'white',
+          }}
+        >
+          {total
+            ? money({ currency: 'EUR', minor: combined })
+            : 'Os meus bancos'}
         </Text>
         <Text style={{ color: 'white', lineHeight: 20 }}>
           {total
@@ -505,6 +515,17 @@ export function Banks({ uid }: { uid: string }) {
             />
           )}
           {setup && (
+            <Button
+              secondary
+              label={
+                details
+                  ? 'Ocultar detalhes'
+                  : 'Consultas e revogação de acessos'
+              }
+              onPress={() => explain(!details)}
+            />
+          )}
+          {setup && (details || manage || !panel?.supported.length) && (
             <UI.Card>
               <Text style={s.small}>
                 Ao abrir, até 4 consultas automáticas bem-sucedidas por banco em
@@ -545,27 +566,60 @@ export function Banks({ uid }: { uid: string }) {
           const retryAt = x ? manualDeadline(x) : 0;
           const supported = current?.supported.includes(bank);
           return (
-            <UI.Card key={bank}>
-              <Text style={s.heading}>{bank}</Text>
-              <Text style={s.small}>
-                {x
-                  ? preview
-                    ? 'Simulação'
-                    : 'Consentimento até ' + date(x.until)
-                  : !setup
-                    ? checking
-                      ? 'A verificar…'
-                      : security?.locked
-                        ? 'Consultas bloqueadas'
-                        : configure
-                          ? 'Por configurar'
-                          : 'Aguardando confirmação'
-                    : !panel
-                      ? 'Estado por confirmar'
-                      : !supported
-                        ? 'Sem correspondência no catálogo pessoal'
-                        : 'Sem autorização ativa'}
-              </Text>
+            <UI.Card key={bank} style={{ gap: 12 }}>
+              <View style={s.row}>
+                <View
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 14,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor:
+                      bank === 'ActivoBank'
+                        ? '#164992'
+                        : bank === 'Bankinter'
+                          ? '#d95300'
+                          : '#17191a',
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: '#ffffff',
+                      fontWeight: '900',
+                      fontSize: 19,
+                    }}
+                  >
+                    {bank === 'ActivoBank'
+                      ? 'A'
+                      : bank === 'Bankinter'
+                        ? 'bk'
+                        : 'TR'}
+                  </Text>
+                </View>
+                <View style={s.grow}>
+                  <Text style={s.heading}>{bank}</Text>
+                  <Text style={s.small}>
+                    {x
+                      ? preview
+                        ? 'Simulação'
+                        : 'Consentimento até ' + date(x.until)
+                      : !setup
+                        ? checking
+                          ? 'A verificar…'
+                          : security?.locked
+                            ? 'Consultas bloqueadas'
+                            : configure
+                              ? 'Por configurar'
+                              : 'Aguardando confirmação'
+                        : !panel
+                          ? 'Estado por confirmar'
+                          : !supported
+                            ? 'Sem correspondência no catálogo pessoal'
+                            : 'Sem autorização ativa'}
+                  </Text>
+                </View>
+              </View>
               {bank === 'Trade Republic' && (
                 <Text style={s.small}>
                   Apenas liquidez. A descrição pode não estar disponível.
@@ -611,7 +665,15 @@ export function Banks({ uid }: { uid: string }) {
                   </Text>
                   {x.problem && <UI.ErrorText message={messages[x.problem]} />}
                   {x.accounts.map((account, i) => (
-                    <View key={i} style={{ gap: 6, paddingVertical: 6 }}>
+                    <View
+                      key={i}
+                      style={{
+                        gap: 6,
+                        padding: 10,
+                        borderRadius: 14,
+                        backgroundColor: c.soft,
+                      }}
+                    >
                       <Text style={s.label}>
                         Conta {i + 1} ·{' '}
                         {account.balance
@@ -713,25 +775,27 @@ export function Banks({ uid }: { uid: string }) {
                         }
                         onPress={() => query('refresh', bank)}
                       />
-                      <Button
-                        secondary
-                        disabled={busy}
-                        label="Revogar acesso"
-                        onPress={() =>
-                          Alert.alert(
-                            'Revogar consulta?',
-                            bank +
-                              ' · Encerra a sessão de leitura e remove a sessão do conector. A conta no banco permanece inalterada.',
-                            [
-                              { text: 'Cancelar' },
-                              {
-                                text: 'Revogar',
-                                onPress: () => query('revoke', bank),
-                              },
-                            ],
-                          )
-                        }
-                      />
+                      {(manage || details) && (
+                        <Button
+                          secondary
+                          disabled={busy}
+                          label="Revogar acesso"
+                          onPress={() =>
+                            Alert.alert(
+                              'Revogar consulta?',
+                              bank +
+                                ' · Encerra a sessão de leitura e remove a sessão do conector. A conta no banco permanece inalterada.',
+                              [
+                                { text: 'Cancelar' },
+                                {
+                                  text: 'Revogar',
+                                  onPress: () => query('revoke', bank),
+                                },
+                              ],
+                            )
+                          }
+                        />
+                      )}
                     </>
                   )}
                 </>

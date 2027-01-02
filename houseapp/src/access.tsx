@@ -1,3 +1,4 @@
+import { resetBasket } from './basket';
 import { purgeBanks } from './money/bankMemory';
 import { createGeneration } from '@fafrancisco/core';
 import {
@@ -85,6 +86,7 @@ export function Profiles({ children }: { children: ReactNode }) {
     show({ message: '' });
     try {
       await logout();
+      resetBasket();
       selectProfile('demo');
       setError(message);
       move('demo');
@@ -257,7 +259,7 @@ export function Profiles({ children }: { children: ReactNode }) {
     </Access.Provider>
   );
 }
-export function Account() {
+export function Account({ compact = false }: { compact?: boolean }) {
   const value = useContext(Access)!;
   const { status, login, exit, lock, sync } = value;
   const issue = status.conflict;
@@ -271,6 +273,7 @@ export function Account() {
         <Button label="Entrar com Google" onPress={login} />
       </View>
     );
+  if (compact && !issue) return null;
   function resolve(choice: Choice) {
     Alert.alert(
       'Confirmar versão',

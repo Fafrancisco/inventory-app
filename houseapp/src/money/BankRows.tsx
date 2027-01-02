@@ -1,3 +1,4 @@
+import { MovementIcon } from '../Overview';
 import { useEffect, useRef, useState } from 'react';
 import { Text, View, Pressable, Alert } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -80,6 +81,7 @@ export function BankRows({
     /^[a-f0-9]{64}$/.test(device)
       ? 'house.lab.notes.v1.' + uid + '.' + device + '.' + a.scope
       : '';
+  const [query, filter] = useState('');
   const ids = identifiers(a);
   const [notes, set] = useState<Notes>({}),
     [ready, enable] = useState(false),
@@ -180,6 +182,12 @@ export function BankRows({
       type('');
       expand(false);
     }, 'Não consegui ler este extrato. Usa um PDF de texto, XLSX ou CSV em euros até 2 MB e 300 movimentos. Podes colar as linhas em CSV.');
+  }
+  function matches(r: Entry, n?: { text?: string; category?: string }) {
+    return [n?.text, n?.category, lineTitle(r), stamp(r)]
+      .join(' ')
+      .toLowerCase()
+      .includes(query.trim().toLowerCase());
   }
   const selected =
     review?.changes.filter((row) => !omit.includes(row.id)) ?? [];
@@ -352,10 +360,24 @@ export function BankRows({
           />
         </UI.Card>
       )}
+      {!review && a.rows.length > 0 && (
+        <Field
+          label="Pesquisar movimentos"
+          placeholder="Descrição, categoria, data ou valor"
+          value={query}
+          onChangeText={filter}
+        />
+      )}
+      {!review &&
+        query.trim() &&
+        !a.rows.some((r, j) => matches(r, notes[ids[j]])) && (
+          <Text style={s.small}>Sem resultados.</Text>
+        )}
       {!review &&
         a.rows.map((r, j) => {
           const id = ids[j],
             n = id ? notes[id] : undefined;
+          if (!matches(r, n)) return null;
           const title = n?.text || lineTitle(r);
           const editable = ready && !!id && !busy;
           return (
@@ -380,10 +402,25 @@ export function BankRows({
                 }}
                 style={{ minHeight: 48, gap: 3 }}
               >
-                <Text style={s.label}>{title}</Text>
-                <Text style={{ color: r.minor < 0 ? c.amber : c.primary }}>
-                  {stamp(r)}
-                </Text>
+                <View style={[s.row, { gap: 8 }]}>
+                  <MovementIcon category={n?.category} income={r.minor > 0} />
+                  <View style={s.grow}>
+                    <Text style={s.label}>{title}</Text>
+                    <Text style={s.small}>{stamp(r).split(' · ')[0]}</Text>
+                  </View>
+                  <Text
+                    style={[
+                      s.label,
+                      {
+                        maxWidth: '44%',
+                        color: r.minor < 0 ? c.ink : c.primary,
+                      },
+                    ]}
+                  >
+                    {r.minor > 0 ? '+' : ''}
+                    {fmt(r)}
+                  </Text>
+                </View>
                 {n && (
                   <Text style={s.small}>
                     {[

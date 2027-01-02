@@ -1,5 +1,12 @@
 # A Minha Casa · LAB 0.1.4
 
+## 2.3.1 · Nova interface
+
+- Início mostra o registo financeiro da casa em modo de leitura. O gráfico reconstrói saldos diários ou mensais com base nas aberturas e movimentos registados. Exclui movimentos futuros até à respetiva data. O acesso pessoal aos bancos mantém-se em Finanças → Bancos.
+- As marcas do carrinho são temporárias. Confirma cada reposição para atualizar o inventário e escolher a marca ou quantidade. A lista não contém preços.
+- Mais reúne a conta, o modo escuro, as atualizações e as cópias locais. A preferência de tema aplica-se ao dispositivo.
+- A preparação adapta os estilos e o inventário apenas na pasta gerada do LAB. O runtime Android continua a ser house-lab-014.
+
 ## 2.2.12 · Autorizar uma consulta
 
 Em Finanças → Bancos, escolhe Autorizar consulta. O banco pode exigir autenticação própria independentemente da opção selecionada.

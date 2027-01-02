@@ -1,3 +1,5 @@
+import { Overview, MovementIcon, Recent } from '../Overview';
+import { themed } from '../appearance';
 import { useNavigationMemory } from '../access';
 import { Banks } from './Banks';
 import { UI } from '../controls';
@@ -44,29 +46,38 @@ const stamp = (at: string) =>
     hour: '2-digit',
     minute: '2-digit',
   });
-const t = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  card: { borderRadius: 18, backgroundColor: c.soft, padding: 16, gap: 10 },
-  pill: {
-    minHeight: 44,
-    borderRadius: 14,
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    backgroundColor: c.soft,
-  },
-  small: { fontSize: 13, color: c.muted, lineHeight: 19 },
-  bold: { fontSize: 16, fontWeight: '700', color: c.ink },
-  white: { color: 'white', fontWeight: '700', fontSize: 18 },
-  line: {
-    borderBottomWidth: 1,
-    borderColor: c.border,
-    paddingVertical: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-});
+const t = themed(() =>
+  StyleSheet.create({
+    row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    card: {
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+      padding: 16,
+      gap: 10,
+    },
+    pill: {
+      minHeight: 44,
+      borderRadius: 14,
+      justifyContent: 'center',
+      paddingHorizontal: 12,
+      backgroundColor: c.surface,
+    },
+    small: { fontSize: 13, color: c.muted, lineHeight: 19 },
+    bold: { fontSize: 16, fontWeight: '700', color: c.ink },
+    white: { color: 'white', fontWeight: '700', fontSize: 18 },
+    line: {
+      borderBottomWidth: 1,
+      borderColor: c.border,
+      paddingVertical: 10,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+  }),
+);
 function Chip({
   label,
   on,
@@ -83,7 +94,7 @@ function Chip({
       onPress={action}
       style={[t.pill, on && { backgroundColor: c.primary }]}
     >
-      <Text style={[s.label, { color: on ? 'white' : c.primary }]}>
+      <Text style={[s.label, { color: on ? c.surface : c.primary }]}>
         {label}
       </Text>
     </Pressable>
@@ -115,8 +126,8 @@ function Field({
 const pages = [
   'Resumo',
   'Bancos',
-  'Contas',
   'Movimentos',
+  'Contas',
   'Extratos',
   'Histórico',
 ];
@@ -424,9 +435,7 @@ export function Wallet({ lock }: { lock: () => void }) {
       <Text style={t.small}>
         {demo
           ? 'Demonstração · A cópia desaparece ao mudar de separador.'
-          : 'Casa LAB · Partilhado entre perfis autorizados.'}{' '}
-        Usa dados fictícios nas contas partilhadas. As consultas em Bancos são
-        pessoais.
+          : 'Bancos pessoais · Nas contas partilhadas usa apenas dados fictícios.'}
       </Text>
       {!demo && (
         <View style={t.row}>
@@ -436,7 +445,7 @@ export function Wallet({ lock }: { lock: () => void }) {
               : failed
                 ? 'Sem confirmação'
                 : last
-                  ? 'Atualizado ' + last + ' · a cada minuto'
+                  ? 'Atualizado ' + last
                   : 'A ligar ao LAB…'}
           </Text>
           <Chip label="Sincronizar" action={() => run.current()} />
@@ -483,30 +492,19 @@ export function Wallet({ lock }: { lock: () => void }) {
               />
             </View>
           )}
-          <View style={t.wrap}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 6 }}
+          >
             {pages.map((p) => (
               <Chip key={p} label={p} on={page === p} action={() => go(p)} />
             ))}
-          </View>
+          </ScrollView>
           {page === 'Bancos' && <Banks uid={uid} />}
           {page === 'Resumo' && (
             <>
-              <View
-                style={[t.card, { backgroundColor: '#104C57', padding: 20 }]}
-              >
-                <Text style={{ color: '#BDEFE6' }}>
-                  Saldo registado · Todas as contas
-                </Text>
-                <Text
-                  adjustsFontSizeToFit
-                  numberOfLines={1}
-                  style={[t.white, { fontSize: 32 }]}
-                >
-                  {euro(
-                    [...accounts.values()].reduce((v, a) => v + a.balance, 0),
-                  )}
-                </Text>
-              </View>
+              <Overview accounts={accounts} lines={lines} go={go} />
               {!id ? (
                 <>
                   <Text style={s.body}>
@@ -517,57 +515,71 @@ export function Wallet({ lock }: { lock: () => void }) {
                 </>
               ) : (
                 <>
-                  {period}
-                  <View style={t.row}>
-                    {[
-                      ['Entradas', income],
-                      ['Saídas', expenses],
-                    ].map(([label, n], i) => (
-                      <View
+                  <UI.Card style={{ gap: 14 }}>
+                    {period}
+                    <View style={t.row}>
+                      {[
+                        ['Entradas', income],
+                        ['Saídas', expenses],
+                      ].map(([label, n], i) => (
+                        <View
+                          key={label}
+                          style={[
+                            t.card,
+                            {
+                              flex: 1,
+                              backgroundColor: i ? c.warning : c.highlight,
+                            },
+                          ]}
+                        >
+                          <Text style={s.label}>{label}</Text>
+                          <Text style={t.bold}>{euro(Number(n))}</Text>
+                        </View>
+                      ))}
+                    </View>
+                    <Text style={t.bold}>
+                      Resultado do mês · {euro(income - expenses)}
+                    </Text>
+                    <Button
+                      label="Novo movimento"
+                      icon="plus"
+                      onPress={() => go('Novo')}
+                    />
+                  </UI.Card>
+                  <Recent
+                    lines={inMonth}
+                    accounts={accounts}
+                    on={() => go('Movimentos')}
+                  />
+                  <UI.Card style={{ gap: 14 }}>
+                    {groups.length > 0 && (
+                      <Text style={s.heading}>Despesas por categoria</Text>
+                    )}
+                    {groups.map(([label, n]) => (
+                      <Pressable
                         key={label}
-                        style={[
-                          t.card,
-                          {
-                            flex: 1,
-                            backgroundColor: i ? c.warning : c.highlight,
-                          },
-                        ]}
+                        onPress={() => {
+                          go('Movimentos');
+                          search(label);
+                        }}
+                        style={{ gap: 7 }}
                       >
-                        <Text style={s.label}>{label}</Text>
-                        <Text style={t.bold}>{euro(Number(n))}</Text>
-                      </View>
+                        <View style={t.row}>
+                          <MovementIcon category={label} income={false} />
+                          <Text style={[s.label, { flex: 1 }]}>{label}</Text>
+                          <Text style={s.label}>{euro(n)}</Text>
+                        </View>
+                        <UI.ProgressBar
+                          value={(100 * n) / expenses}
+                          label={label}
+                        />
+                      </Pressable>
                     ))}
-                  </View>
-                  <Text style={t.bold}>
-                    Resultado do mês · {euro(income - expenses)}
-                  </Text>
-                  <Button label="Novo movimento" onPress={() => go('Novo')} />
-                  {groups.length > 0 && (
-                    <Text style={s.heading}>Despesas por categoria</Text>
-                  )}
-                  {groups.map(([label, n]) => (
-                    <Pressable
-                      key={label}
-                      onPress={() => {
-                        go('Movimentos');
-                        search(label);
-                      }}
-                      style={{ gap: 7 }}
-                    >
-                      <View style={t.row}>
-                        <Text style={[s.label, { flex: 1 }]}>{label}</Text>
-                        <Text style={s.label}>{euro(n)}</Text>
-                      </View>
-                      <UI.ProgressBar
-                        value={(100 * n) / expenses}
-                        label={label}
-                      />
-                    </Pressable>
-                  ))}
-                  <Text style={t.small}>
-                    As transferências manuais entre contas ficam fora do
-                    resultado mensal.
-                  </Text>
+                    <Text style={t.small}>
+                      As transferências manuais entre contas ficam fora do
+                      resultado mensal.
+                    </Text>
+                  </UI.Card>
                 </>
               )}
             </>
@@ -673,23 +685,34 @@ export function Wallet({ lock }: { lock: () => void }) {
                     </Text>
                   )}
                   {matches.slice(0, limit).map((l, i) => (
-                    <View key={i} style={t.line}>
-                      <View style={s.grow}>
-                        <Text style={t.bold}>{l.label}</Text>
-                        <Text style={t.small}>
-                          {l.date.split('-').reverse().join('/')} ·{' '}
-                          {accounts.get(l.account)?.name} · {l.category} · #
-                          {l.batch} {l.ref}
+                    <View key={i} style={{ gap: 8 }}>
+                      {matches[i - 1]?.date !== l.date && (
+                        <Text style={s.small}>
+                          {l.date.split('-').reverse().join('/')}
+                        </Text>
+                      )}
+                      <View style={[t.card, t.row, { padding: 12 }]}>
+                        <MovementIcon
+                          category={l.category}
+                          income={l.cents > 0}
+                        />
+                        <View style={s.grow}>
+                          <Text style={t.bold}>{l.label}</Text>
+                          <Text style={t.small}>
+                            {accounts.get(l.account)?.name} · {l.category} · #
+                            {l.batch} {l.ref}
+                          </Text>
+                        </View>
+                        <Text
+                          style={[
+                            t.bold,
+                            { color: l.cents < 0 ? c.amber : c.primary },
+                          ]}
+                        >
+                          {l.cents > 0 ? '+' : ''}
+                          {euro(l.cents)}
                         </Text>
                       </View>
-                      <Text
-                        style={[
-                          t.bold,
-                          { color: l.cents < 0 ? c.amber : c.primary },
-                        ]}
-                      >
-                        {euro(l.cents)}
-                      </Text>
                     </View>
                   ))}
                   {matches.length > limit && (

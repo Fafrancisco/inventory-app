@@ -1,3 +1,4 @@
+import { design } from './scripts/design.mjs';
 import { checkAndroid } from './scripts/compatibility.mjs';
 // Materialize the local-only dependency graph at install time. Never ship
 // a second maintained copy, a mobile .env, a remote adapter or production credentials.
@@ -109,7 +110,7 @@ ${source.slice(pantry)}`;
         `React.useLayoutEffect(()=>hold(${expr}),[${expr}]);\n  ${marker}`,
       );
   }
-  writeFileSync(out + '/' + file, output);
+  writeFileSync(out + '/' + file, design(name, output));
   for (const [, dep] of source.matchAll(/['"]\.\/([a-z0-9-]+)['"]/g))
     include(dep);
 }

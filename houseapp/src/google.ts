@@ -142,8 +142,7 @@ const house = 'house_lab';
 let houseLease: import('@fafrancisco/workspace').WorkspaceLease | undefined;
 let dispose: (() => void) | undefined;
 let transport:
-  | ((rev: number | null, payload: Data | null) => Promise<Reply>)
-  | undefined;
+  ((rev: number | null, payload: Data | null) => Promise<Reply>) | undefined;
 export function closeHouse() {
   houseLease = undefined;
   dispose?.();
@@ -402,6 +401,7 @@ export function openLedger(uid: string) {
       reads.dispose();
       lease.signal.removeEventListener('abort', stop);
     },
+    preview: () => call(null, lifetime.signal),
     async run(op: Op | null) {
       if (!lease.isCurrent() || lifetime.signal.aborted) throw Error('access');
       let reply: ChangeSet;
@@ -424,4 +424,15 @@ export function openLedger(uid: string) {
       return { ...reply, recovered };
     },
   };
+}
+
+export async function givenName(uid: string) {
+  const auth = active;
+  if (!auth) return '';
+  const user = (await auth.client.auth.getSession()).data.session?.user;
+  if (!user || user.id !== uid || auth !== active) return '';
+  const name = user.user_metadata?.full_name;
+  return typeof name === 'string'
+    ? name.trim().split(/\s+/)[0].slice(0, 18)
+    : '';
 }

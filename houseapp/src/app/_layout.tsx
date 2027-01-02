@@ -1,3 +1,4 @@
+import { useNight, palette } from '../appearance';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Keyboard } from 'react-native';
 import { UI } from '../controls';
@@ -15,11 +16,12 @@ const areas = [
   ['more', 'Mais', 'dots-horizontal'],
 ] as const;
 export default function Layout() {
+  const night = useNight();
   return (
     <SafeAreaProvider>
-      <StatusBar style="dark" />
+      <StatusBar style={night ? 'light' : 'dark'} />
       <Profiles>
-        <HouseTabs />
+        <HouseTabs key={String(night)} />
       </Profiles>
     </SafeAreaProvider>
   );
@@ -105,7 +107,7 @@ function Navigation({
           <MaterialCommunityIcons
             name={icon}
             size={23}
-            color={current === id ? '#076b61' : '#586f73'}
+            color={current === id ? palette.primary : palette.muted}
           />
         ),
       }))}
