@@ -1,0 +1,19 @@
+name: HouseApp LAB delivery
+on:
+  push:
+    branches: ['feature/houseapp-phase1-isolated-20270101']
+    paths: ['.github/workflows/houseapp-delivery.yml','houseapp/**']
+permissions:
+  contents: read
+concurrency: houseapp-lab-release
+jobs:
+  project:
+    if: github.repository == 'Fafrancisco/inventory-app' && github.ref == 'refs/heads/feature/houseapp-phase1-isolated-20270101'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node houseapp/scripts/expo-lab.mjs
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
