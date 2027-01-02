@@ -50,49 +50,100 @@ async function ensurePkceCrypto() {
   )
     throw new Error('A verificação criptográfica falhou.');
 }
-export async function signInWithGoogle() {
-  await ensurePkceCrypto();
-  const supabase = createClient(url, key, {
+import * as SecureStore from 'expo-secure-store';
+import type { Data } from './merge';
+const storageKey = 'house-lab-session-v2';
+const storage = {
+  getItem: (k: string) => SecureStore.getItemAsync(k),
+  setItem: (k: string, v: string) => SecureStore.setItemAsync(k, v),
+  removeItem: (k: string) => SecureStore.deleteItemAsync(k),
+};
+export async function hasSession() {
+  return !!(await storage.getItem(storageKey));
+}
+function client() {
+  return createClient(url, key, {
     auth: {
       flowType: 'pkce',
       autoRefreshToken: false,
-      persistSession: false,
+      persistSession: true,
       detectSessionInUrl: false,
-      storageKey: 'house-lab-only',
+      storageKey,
+      storage,
     },
   });
+}
+let active: ReturnType<typeof client> | undefined;
+async function getClient() {
+  await ensurePkceCrypto();
+  return (active ??= client());
+}
+export async function logout() {
+  const c = active;
+  active = undefined;
   try {
-    const redirectTo = 'houseapp-lab://auth/callback';
-    const { data, error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo, skipBrowserRedirect: true },
-    });
-    if (error) throw error;
-    if (!data.url) throw new Error('Não foi possível iniciar sessão.');
-    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-    if (result.type !== 'success')
-      throw new Error('Início de sessão cancelado.');
-    const callback = new URL(result.url);
-    if (
-      callback.protocol !== 'houseapp-lab:' ||
-      callback.host !== 'auth' ||
-      callback.pathname !== '/callback'
-    )
-      throw new Error('Endereço de retorno inválido.');
-    const code = callback.searchParams.get('code');
-    if (!code)
-      throw new Error('O fornecedor não devolveu um código de autenticação.');
-    const { error: exchangeError } =
-      await supabase.auth.exchangeCodeForSession(code);
-    if (exchangeError) throw exchangeError;
-    const { data: copy, error: failure } =
-      await supabase.rpc('house_lab_snapshot');
-    if (failure || !copy?.uid)
-      throw Error(
-        'Acesso indisponível. Usa uma conta Google autorizada da casa.',
-      );
-    return copy;
+    await c?.auth.signOut({ scope: 'local' });
   } finally {
-    await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+    await storage.removeItem(storageKey);
+    await storage.removeItem(storageKey + '-code-verifier');
+  }
+}
+export async function signInWithGoogle() {
+  const supabase = await getClient();
+  const redirectTo = 'houseapp-lab://auth/callback';
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo, skipBrowserRedirect: true },
+  });
+  if (error) throw error;
+  if (!data.url) throw new Error('Não foi possível iniciar sessão.');
+  const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+  if (result.type !== 'success') throw new Error('Início de sessão cancelado.');
+  const callback = new URL(result.url);
+  if (
+    callback.protocol !== 'houseapp-lab:' ||
+    callback.host !== 'auth' ||
+    callback.pathname !== '/callback'
+  )
+    throw new Error('Endereço de retorno inválido.');
+  const code = callback.searchParams.get('code');
+  if (!code)
+    throw new Error('O fornecedor não devolveu um código de autenticação.');
+  const { error: exchangeError } =
+    await supabase.auth.exchangeCodeForSession(code);
+  if (exchangeError) throw exchangeError;
+}
+export async function request(expected: number | null, payload: Data | null) {
+  const c = await getClient();
+  const session = await c.auth.getSession();
+  if (session.error && session.error.name === 'AuthRetryableFetchError')
+    throw Error('network');
+  if (!session.data.session) throw Error('access');
+  const timer = new AbortController();
+  const timeout = setTimeout(() => timer.abort(), 15000);
+  try {
+    const { data, error, status } = await c
+      .rpc('house_lab_sync', { expected, payload })
+      .abortSignal(timer.signal);
+    if (error) {
+      if (status === 401 || status === 403 || error.code === '42501')
+        throw Error('access');
+      throw Error('sync');
+    }
+    if (
+      !data?.uid ||
+      data.uid !== session.data.session.user.id ||
+      !Number.isSafeInteger(data.rev)
+    )
+      throw Error('access');
+    return data as {
+      uid: string;
+      rev: number;
+      body: Data | null;
+      seed: Data | null;
+      saved: boolean;
+    };
+  } finally {
+    clearTimeout(timeout);
   }
 }

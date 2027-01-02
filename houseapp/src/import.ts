@@ -1,5 +1,5 @@
 import type { LocalDatabase } from './inventory/local-product-storage';
-type Snapshot = {
+export type Snapshot = {
   uid: string;
   items: {
     id: string;

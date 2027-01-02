@@ -1,3 +1,4 @@
+import { profile } from '../profile';
 import { LabUpdates } from '../updates';
 import { useState, useCallback, useRef } from 'react';
 import { Alert, AppState, ScrollView, Text, View } from 'react-native';
@@ -80,7 +81,7 @@ export default function Screen() {
     <SafeAreaView style={s.screen}>
       <ScrollView contentContainerStyle={s.content}>
         <Text style={s.title}>Mais</Text>
-        <Text style={s.label}>A Minha Casa · LAB 0.1.3</Text>
+        <Text style={s.label}>A Minha Casa · LAB 0.1.3 · Sincronização</Text>
         <LabUpdates />
         <Button
           label="Definições do inventário"
@@ -88,12 +89,14 @@ export default function Screen() {
           disabled={busy}
           onPress={() => setSettings(true)}
         />
-        <Button
-          label="Carregar artigos de exemplo"
-          secondary
-          disabled={busy}
-          onPress={() => void run('seed')}
-        />
+        {profile() === 'demo' && (
+          <Button
+            label="Carregar artigos de exemplo"
+            secondary
+            disabled={busy}
+            onPress={() => void run('seed')}
+          />
+        )}
         <Text style={s.heading}>Cópia de segurança</Text>
         <Text style={s.body}>
           Inventário e compras do LAB. A cópia fica cifrada nesta instalação e
@@ -127,7 +130,7 @@ export default function Screen() {
           onPress={() =>
             Alert.alert(
               'Restaurar o LAB?',
-              'Substitui o inventário e as compras desta instalação. Perdes as alterações posteriores à cópia.',
+              'Na casa partilhada, a reposição também altera os dados dos restantes dispositivos LAB. Perdes as alterações posteriores à cópia.',
               [
                 { text: 'Cancelar' },
                 { text: 'Restaurar', onPress: () => void run('restore') },

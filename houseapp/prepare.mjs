@@ -57,6 +57,46 @@ function include(name) {
       .replace(original, "import { database } from '../profile';")
       .replace("import * as SQLite from 'expo-sqlite';", '');
   }
+  if (name === 'local-app') {
+    assert(
+      source.includes('}, []);') &&
+        source.includes('house="Neste dispositivo"'),
+    );
+    output =
+      "import { useRevision } from '../refresh';\nimport {profile} from '../profile';\n" +
+      source
+        .replace(
+          'const [items,',
+          'const revision=useRevision();\n  const [items,',
+        )
+        .replace('}, []);', '}, [revision]);')
+        .replace(
+          'house="Neste dispositivo"',
+          'house={profile()==="demo"?"Demonstração":"Casa LAB"}',
+        )
+        .replace('Inventário local', 'Inventário LAB')
+        .replace(
+          'Laboratório isolado. Os artigos ficam neste dispositivo.',
+          'A demonstração é local. Na casa, os artigos são partilhados entre dispositivos do LAB.',
+        );
+  }
+  if (name === 'inventory' || name === 'local-app') {
+    const marker =
+      name === 'inventory'
+        ? 'const stockAdjustmentInFlight ='
+        : 'async function run(task:';
+    const expr =
+      name === 'inventory'
+        ? '!!editor || !!panel || !!stockChoice || adjustingStock'
+        : 'scanner !== null';
+    assert(output.includes(marker));
+    output =
+      "import {hold} from '../editing';\n" +
+      output.replace(
+        marker,
+        `React.useLayoutEffect(()=>hold(${expr}),[${expr}]);\n  ${marker}`,
+      );
+  }
   writeFileSync(out + '/' + file, output);
   for (const [, dep] of source.matchAll(/['"]\.\/([a-z0-9-]+)['"]/g))
     include(dep);

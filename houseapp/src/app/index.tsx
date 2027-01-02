@@ -1,3 +1,4 @@
+import { useRevision } from '../refresh';
 import { Account } from '../access';
 import { profile } from '../profile';
 import mark from '../../lab.png';
@@ -16,6 +17,7 @@ import { needsShopping } from '../inventory/domain';
 import { s } from '../inventory/theme';
 
 export default function Home() {
+  const revision = useRevision();
   const [counts, setCounts] = useState<number[]>([]);
   useFocusEffect(
     useCallback(() => {
@@ -36,7 +38,7 @@ export default function Home() {
       } catch {
         setCounts([]);
       }
-    }, []),
+    }, [revision]),
   );
   const links = [
     ['/inventory', 'Inventário', 'archive-outline', '#087461'],
@@ -62,7 +64,7 @@ export default function Home() {
             A Minha Casa
           </Text>
           <Text style={{ color: '#d2fff2' }}>
-            LAB · {profile() === 'demo' ? 'Demonstração' : 'Cópia pessoal'}
+            LAB · {profile() === 'demo' ? 'Demonstração' : 'Casa partilhada'}
           </Text>
         </View>
         <Account />

@@ -3,112 +3,261 @@ import {
   useContext,
   useState,
   useRef,
+  useEffect,
   type ReactNode,
 } from 'react';
-import { ActivityIndicator, Alert, Text, View } from 'react-native';
-import { signInWithGoogle } from './google';
-import { database, profile, selectProfile } from './profile';
-import { record } from './lab';
-import { initialize, initializeScannedProducts } from './inventory/storage';
-import { locationKey } from './inventory/places';
-import { importCopy } from './import';
+import { ActivityIndicator, Alert, AppState, Text, View } from 'react-native';
+import * as LocalAuth from 'expo-local-authentication';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { hasSession, logout, request, signInWithGoogle } from './google';
+import { profile, selectProfile } from './profile';
+import { engine, type Status } from './sync';
+import { notify } from './refresh';
 import { Button } from './inventory/ui';
 import { s } from './inventory/theme';
-const Access = createContext((_: boolean) => {
-  void _;
-});
+import type { Choice } from './merge';
+type Page = 'boot' | 'demo' | 'busy' | 'open' | 'locked';
+type AccessValue = {
+  status: Status;
+  login: () => void;
+  exit: () => void;
+  lock: () => void;
+  sync: (choice?: Choice) => void;
+};
+const Access = createContext<AccessValue | null>(null);
 export function Profiles({ children }: { children: ReactNode }) {
-  const ticket = useRef(0);
-  const [pending, setPending] = useState(false);
-  const [revision, setRevision] = useState(0);
-  async function change(enter: boolean) {
-    if (pending) return;
-    const current = ++ticket.current;
-    setPending(true);
+  const [page, setPage] = useState<Page>('boot');
+  const [error, setError] = useState('');
+  const [status, show] = useState<Status>({ message: '' });
+  const current = useRef<Page>('boot');
+  const tick = useRef<ReturnType<typeof engine> | null>(null);
+  const generation = useRef(0);
+  const background = useRef(0);
+  function move(p: Page) {
+    current.current = p;
+    setPage(p);
+  }
+  function lock() {
+    if (current.current !== 'open') return;
+    generation.current++;
+    tick.current = null;
+    move('locked');
+    show({ message: '' });
+  }
+  async function exit(message = '') {
+    generation.current++;
+    tick.current = null;
+    move('busy');
+    show({ message: '' });
     try {
-      if (enter) {
-        const copy = await signInWithGoogle();
-        if (current !== ticket.current) return;
-        selectProfile(copy.uid);
-        initialize();
-        initializeScannedProducts();
-        if (
-          !database.getFirstSync(
-            "select 1 from sqlite_master where type='table' and name='imported'",
-          )
-        ) {
-          importCopy(database, copy, locationKey);
-          record('Cópia da casa importada');
-          Alert.alert(
-            'Casa importada',
-            copy.items.length +
-              ' artigos · ' +
-              copy.products.length +
-              ' produtos · ' +
-              copy.requests.length +
-              ' pedidos de compras.',
-          );
-        }
-      } else selectProfile('demo');
-    } catch {
-      if (current !== ticket.current) return;
+      await logout();
       selectProfile('demo');
-      Alert.alert(
-        'Não foi possível abrir a casa',
-        'Confirma a ligação e escolhe uma das contas Google da casa. Se o navegador não regressar ao LAB, verifica o endereço de retorno no Supabase.',
-      );
-    } finally {
-      if (current === ticket.current) {
-        setRevision((v) => v + 1);
-        setPending(false);
-      }
+      setError(message);
+      move('demo');
+    } catch {
+      setError('Não foi possível remover a sessão. Tenta novamente.');
+      move('locked');
     }
   }
-  return (
-    <Access.Provider value={change}>
-      <View
-        style={{ flex: 1, display: pending ? 'none' : 'flex' }}
-        key={revision}
-      >
-        {children}
-      </View>
-      {pending && (
+  async function enter(fresh: boolean) {
+    if (!['locked', 'demo'].includes(current.current)) return;
+    const id = ++generation.current;
+    move('busy');
+    setError('');
+    try {
+      if (
+        (await LocalAuth.getEnrolledLevelAsync()) ===
+        LocalAuth.SecurityLevel.NONE
+      )
+        throw Error('lock');
+      const result = await LocalAuth.authenticateAsync({
+        promptMessage: 'Desbloquear A Minha Casa · LAB',
+        biometricsSecurityLevel: 'strong',
+        disableDeviceFallback: false,
+        cancelLabel: 'Cancelar',
+      });
+      if (id !== generation.current) return;
+      if (!result.success || AppState.currentState !== 'active')
+        throw Error('lock');
+      if (fresh) await signInWithGoogle();
+      if (id !== generation.current) return;
+      const epoch = background.current;
+      const server = await request(null, null);
+      if (id !== generation.current) return;
+      if (epoch !== background.current || AppState.currentState !== 'active') {
+        move('locked');
+        return;
+      }
+      selectProfile(server.uid);
+      const valid = () =>
+        generation.current === id &&
+        current.current === 'open' &&
+        AppState.currentState === 'active';
+      tick.current = engine(
+        server.uid,
+        valid,
+        show,
+        notify,
+        () => void exit('A sessão terminou. Volta a entrar com Google.'),
+        server,
+      );
+      move('open');
+      await tick.current(true);
+    } catch (e) {
+      if (id !== generation.current) return;
+      if (e instanceof Error && e.message === 'access') {
+        await exit(
+          'Sessão inválida ou sem acesso à casa. Volta a entrar com uma conta autorizada.',
+        );
+        return;
+      }
+      setError(
+        e instanceof Error && e.message === 'lock'
+          ? 'Desbloqueio cancelado. Confirma a biometria ou o PIN do telemóvel.'
+          : 'Não foi possível abrir a casa. Confirma a ligação e tenta novamente.',
+      );
+      move((await hasSession().catch(() => true)) ? 'locked' : 'demo');
+    }
+  }
+  useEffect(() => {
+    let alive = true;
+    void hasSession()
+      .then((saved) => {
+        if (alive) move(saved ? 'locked' : 'demo');
+      })
+      .catch(() => {
+        if (alive) move('locked');
+      });
+    const sub = AppState.addEventListener('change', (value) => {
+      if (value !== 'active') {
+        background.current++;
+        lock();
+      }
+    });
+    const timer = setInterval(() => {
+      if (current.current === 'open') void tick.current?.();
+    }, 2500);
+    return () => {
+      alive = false;
+      sub.remove();
+      clearInterval(timer);
+      generation.current++;
+    };
+  }, []);
+  if (page !== 'open' && page !== 'demo')
+    return (
+      <SafeAreaView style={s.screen}>
         <View
-          style={{
-            flex: 1,
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 16,
-          }}
+          style={[s.content, { flex: 1, justifyContent: 'center', gap: 16 }]}
         >
-          <ActivityIndicator color="#076b61" />
-          <Text style={s.body}>A abrir a casa…</Text>
-          <Button
-            label="Cancelar"
-            onPress={() => {
-              ticket.current++;
-              setPending(false);
-            }}
-          />
+          <Text style={s.title}>A Minha Casa</Text>
+          {page === 'locked' ? (
+            <>
+              <Text style={s.body}>Casa bloqueada · LAB</Text>
+              {!!error && <Text style={s.body}>{error}</Text>}
+              <Button label="Desbloquear" onPress={() => void enter(false)} />
+              <Button
+                secondary
+                label="Sair da conta"
+                onPress={() => void exit()}
+              />
+            </>
+          ) : (
+            <>
+              <ActivityIndicator color="#076b61" />
+              <Text style={s.body}>A abrir a casa…</Text>
+            </>
+          )}
         </View>
+      </SafeAreaView>
+    );
+  return (
+    <Access.Provider
+      value={{
+        status,
+        login: () => void enter(true),
+        lock,
+        exit: () => void exit(),
+        sync: (choice) => void tick.current?.(true, choice, status.conflict),
+      }}
+    >
+      {!!error && (
+        <SafeAreaView edges={['top']}>
+          <Text style={s.body}>{error}</Text>
+        </SafeAreaView>
       )}
+      {children}
     </Access.Provider>
   );
 }
 export function Account() {
-  const change = useContext(Access);
-  const demo = profile() === 'demo';
+  const value = useContext(Access)!;
+  const { status, login, exit, lock, sync } = value;
+  const issue = status.conflict;
+  if (profile() === 'demo')
+    return (
+      <View style={{ gap: 8 }}>
+        <Text style={s.body}>
+          Entra com Google para sincronizar o inventário e as compras da casa. A
+          demonstração fica neste telemóvel.
+        </Text>
+        <Button label="Entrar com Google" onPress={login} />
+      </View>
+    );
+  function resolve(choice: Choice) {
+    Alert.alert(
+      'Confirmar versão',
+      choice === 'local'
+        ? 'As alterações escolhidas serão enviadas para os outros dispositivos LAB.'
+        : 'A versão partilhada substitui os dados locais em conflito.',
+      [
+        { text: 'Cancelar' },
+        { text: 'Confirmar', onPress: () => sync(choice) },
+      ],
+    );
+  }
   return (
     <View style={{ gap: 8 }}>
-      <Text style={s.body}>
-        {demo
-          ? 'Entra com a conta Google da casa para abrir a cópia do inventário e das compras.'
-          : 'Casa aberta · As alterações ficam neste telemóvel. Ao sair, a cópia fica guardada para a próxima entrada.'}
-      </Text>
-      <Button
-        label={demo ? 'Entrar com Google' : 'Sair da casa'}
-        onPress={() => change(demo)}
-      />
+      <Text style={s.label}>{status.message}</Text>
+      {issue ? (
+        <>
+          <Text style={s.body}>
+            {issue.details}{' '}
+            {issue.all
+              ? 'A escolha substitui a lista completa.'
+              : 'As restantes alterações compatíveis serão combinadas.'}
+          </Text>
+          <Button
+            label="Usar a versão da casa"
+            onPress={() => resolve('remote')}
+          />
+          <Button
+            secondary
+            label="Usar a deste telemóvel"
+            onPress={() => resolve('local')}
+          />
+        </>
+      ) : (
+        <Button secondary label="Sincronizar agora" onPress={() => sync()} />
+      )}
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Button secondary label="Bloquear" onPress={lock} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button
+            secondary
+            label="Sair da conta"
+            onPress={() =>
+              Alert.alert(
+                'Sair da conta?',
+                'A cópia local fica guardada. Alterações pendentes serão retomadas na próxima entrada.',
+                [{ text: 'Cancelar' }, { text: 'Sair', onPress: exit }],
+              )
+            }
+          />
+        </View>
+      </View>
     </View>
   );
 }
