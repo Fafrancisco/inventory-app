@@ -90,3 +90,7 @@ Os 12 pacotes aplicáveis são dependências diretas com versão fixa. O GitHub 
 - commands associa um UUID a cada gravação financeira. Aplicar db/house_lab_receipts.sql depois de db/house_lab_finance.sql. O SecureStore guarda metadados do pedido sem movimentos. Quando a resposta se perde, a próxima leitura verifica o recibo e fecha o pedido sem reenviar o conteúdo. A versão anterior da API continua disponível para o APK e as OTAs anteriores.
 - testing fornece armazenamento em memória e controlo de concorrência nos testes. config é a base de TypeScript com resolução do Expo. release verifica a identidade Android e a impressão das dependências Expo e React Native no lockfile da tag house-lab-v0.1.3. Esta verificação é parcial e não substitui uma validação nativa quando se adicionam módulos ou se altera o projeto Android.
 - server é exclusivo de servidores Node. O LAB usa RPC PostgreSQL com controlo de sessão e permissões no Supabase. O cliente continua a usar as APIs Expo para biometria, instalação de OTA e reinício.
+
+## Fase 2.2 · Bancos pessoais
+
+[Configuração e limites do conector AIS](banking/README.md). O separador Bancos é privado e separado do livro de teste da casa. O registo de contas manuais já existente mantém os nomes definidos pelo utilizador. Os novos exemplos usam ActivoBank, Bankinter e Trade Republic. O conector não é publicado no Supabase nem pelo workflow OTA. A demonstração é local. Para ligação real são necessários o Worker pessoal gratuito, a aplicação restrita da Enable Banking e a autorização do titular.

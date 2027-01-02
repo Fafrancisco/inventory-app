@@ -1,3 +1,4 @@
+import { institutions } from './ais.ts';
 export type Row = {
   date: string;
   label: string;
@@ -18,7 +19,7 @@ export type Op =
   | { kind: 'account'; name: string; opening: number }
   | { kind: 'undo'; target: number };
 export type Event = { id: number; at: string; op: Op };
-export const banks = ['Millennium BCP', 'Bankinter', 'Trade Republic'];
+export const banks = [...institutions];
 export const categories = [
   'Outros',
   'Alimentação',

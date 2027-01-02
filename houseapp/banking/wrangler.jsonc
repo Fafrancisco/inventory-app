@@ -1,0 +1,11 @@
+{
+  "name": "house-lab-ais",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {"enabled":false},
+  "durable_objects":{"bindings":[{"name":"PERSONAL","class_name":"Personal"}]},
+  "migrations":[{"tag":"v1","new_sqlite_classes":["Personal"]}]
+}

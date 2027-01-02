@@ -77,7 +77,7 @@ export default function Screen() {
       <ScrollView contentContainerStyle={s.content}>
         <Text style={s.title}>Mais</Text>
         <Text style={s.label}>
-          A Minha Casa · LAB 0.1.3 · Framework 0.5.0 · Fase 2.1
+          A Minha Casa · LAB 0.1.3 · Framework 0.5.0 · Fase 2.2
         </Text>
         <LabUpdates />
         <Button

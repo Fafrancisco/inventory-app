@@ -1,3 +1,4 @@
+import { Banks } from './Banks';
 import { UI } from '../controls';
 import { useEffect, useRef, useState, useMemo } from 'react';
 import {
@@ -110,7 +111,14 @@ function Field({
     />
   );
 }
-const pages = ['Resumo', 'Contas', 'Movimentos', 'Extratos', 'Histórico'];
+const pages = [
+  'Resumo',
+  'Bancos',
+  'Contas',
+  'Movimentos',
+  'Extratos',
+  'Histórico',
+];
 export function Wallet({ lock }: { lock: () => void }) {
   const uid = profile(),
     demo = uid === 'demo';
@@ -410,7 +418,8 @@ export function Wallet({ lock }: { lock: () => void }) {
         {demo
           ? 'Demonstração · A cópia desaparece ao bloquear.'
           : 'Casa LAB · Partilhado entre perfis autorizados.'}{' '}
-        Usa apenas dados fictícios. Sem ligação aos bancos.
+        Usa dados fictícios nas contas partilhadas. As consultas em Bancos são
+        pessoais.
       </Text>
       {!demo && (
         <View style={t.row}>
@@ -472,6 +481,7 @@ export function Wallet({ lock }: { lock: () => void }) {
               <Chip key={p} label={p} on={page === p} action={() => go(p)} />
             ))}
           </View>
+          {page === 'Bancos' && <Banks uid={uid} />}
           {page === 'Resumo' && (
             <>
               <View
