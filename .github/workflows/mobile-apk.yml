@@ -1,6 +1,9 @@
 name: Android pilot APK
 on:
   workflow_dispatch:
+  push:
+    branches: ['main']
+    paths: ['mobile/release-android.txt']
 permissions:
   contents: read
 concurrency: inventory-arm64-candidate
