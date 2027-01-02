@@ -128,7 +128,9 @@ test('Excel and simple text PDF read on device', () => {
   });
   assert.equal(parse(readTable(x).table, 'XLSX').rows[0].cents, -120);
   const p = Uint8Array.from([
-    ...strToU8('%PDF-1.4\n<< /Filter /FlateDecode >>\nstream\n'),
+    ...strToU8(
+      '%PDF-1.4\n/ProcSet [/PDF /Text /ImageB]\nendobj\n<< /Filter /FlateDecode >>\nstream\n',
+    ),
     ...zlibSync(strToU8('BT (02/01/2027 Loja -1,20) Tj ET')),
     ...strToU8('\nendstream'),
   ]);

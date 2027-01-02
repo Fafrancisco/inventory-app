@@ -53,9 +53,12 @@ function pdf(bytes: Uint8Array) {
     const start = marker.lastIndex,
       end = raw.indexOf('endstream', start);
     if (end < 0) throw Error();
-    const dict = raw.slice(Math.max(0, start - 512), start);
+    const dict = raw.slice(
+      Math.max(raw.lastIndexOf('endobj', start) + 1, start - 1024, 0),
+      start,
+    );
     marker.lastIndex = end + 9;
-    if (dict.includes('/Image')) continue;
+    if (/\/Subtype\s*\/Image\b/.test(dict)) continue;
     const data = bytes.subarray(
       start,
       end - (raw[end - 2] === '\r' ? 2 : raw[end - 1] === '\n' ? 1 : 0),
