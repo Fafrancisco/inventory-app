@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { ActivityIndicator, Alert, AppState, Text, View } from 'react-native';
-import { screenGate } from './security';
+import { screenGate, navigationMemory } from './security';
 import { verifyDevice } from './device';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -27,6 +27,7 @@ import { s } from './inventory/theme';
 import type { Choice } from './merge';
 type Page = 'boot' | 'demo' | 'busy' | 'open' | 'locked';
 type AccessValue = {
+  navigation: ReturnType<typeof navigationMemory>;
   status: Status;
   login: () => void;
   exit: () => void;
@@ -34,6 +35,11 @@ type AccessValue = {
   sync: (choice?: Choice) => void;
 };
 const Access = createContext<AccessValue | null>(null);
+export function useNavigationMemory() {
+  const access = useContext(Access);
+  if (!access) throw Error('Missing app session');
+  return access.navigation;
+}
 export function useAppLock() {
   const access = useContext(Access);
   if (!access) throw Error('Missing app session');
@@ -47,11 +53,17 @@ export function Profiles({ children }: { children: ReactNode }) {
   const tick = useRef<ReturnType<typeof engine> | null>(null);
   const generation = useRef(createGeneration()).current;
   const gate = useRef(screenGate(Date.now)).current;
+  const navigation = useRef(navigationMemory()).current;
   const background = useRef(0);
+  const returning = useRef(false);
   function move(p: Page) {
     if (p !== 'open') gate.lock();
     current.current = p;
     setPage(p);
+  }
+  function automaticUnlock() {
+    if (current.current === 'locked' && AppState.currentState === 'active')
+      void enter(false);
   }
   function lock() {
     if (current.current !== 'open') return;
@@ -62,6 +74,7 @@ export function Profiles({ children }: { children: ReactNode }) {
     show({ message: '' });
   }
   async function exit(message = '') {
+    navigation.reset();
     forgetFile();
     generation.invalidate();
     closeHouse();
@@ -80,6 +93,7 @@ export function Profiles({ children }: { children: ReactNode }) {
   }
   async function enter(fresh: boolean) {
     if (!['locked', 'demo'].includes(current.current)) return;
+    if (fresh) navigation.reset();
     const id = generation.next();
     move('busy');
     setError('');
@@ -103,6 +117,7 @@ export function Profiles({ children }: { children: ReactNode }) {
         move('locked');
         return;
       }
+      navigation.bind(server.uid);
       selectProfile(server.uid);
       const valid = () =>
         generation.isCurrent(id) &&
@@ -139,19 +154,31 @@ export function Profiles({ children }: { children: ReactNode }) {
     let alive = true;
     void hasSession()
       .then((saved) => {
-        if (alive) move(saved ? 'locked' : 'demo');
+        if (!alive) return;
+        move(saved ? 'locked' : 'demo');
+        if (saved) {
+          if (AppState.currentState === 'active') automaticUnlock();
+          else returning.current = true;
+        }
       })
       .catch(() => {
         if (alive) move('locked');
       });
     const sub = AppState.addEventListener('change', (value) => {
       if (value !== 'active') {
+        returning.current = true;
         background.current++;
         lock();
+      } else if (returning.current) {
+        returning.current = false;
+        automaticUnlock();
       }
     });
     const idle = setInterval(() => {
-      if (current.current === 'open' && !gate.allowed()) lock();
+      if (current.current === 'open' && !gate.allowed()) {
+        lock();
+        automaticUnlock();
+      }
     }, 500);
     const timer = setInterval(() => {
       if (current.current === 'open') void tick.current?.();
@@ -200,6 +227,7 @@ export function Profiles({ children }: { children: ReactNode }) {
   return (
     <Access.Provider
       value={{
+        navigation,
         status,
         login: () => void enter(true),
         lock,
@@ -216,8 +244,10 @@ export function Profiles({ children }: { children: ReactNode }) {
         style={{ flex: 1 }}
         onTouchStart={() => {
           if (current.current !== 'open') return;
-          if (!gate.allowed()) lock();
-          else gate.touch();
+          if (!gate.allowed()) {
+            lock();
+            automaticUnlock();
+          } else gate.touch();
         }}
       >
         {children}

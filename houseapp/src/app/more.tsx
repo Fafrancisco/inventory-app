@@ -1,3 +1,4 @@
+import { useNavigationMemory } from '../access';
 import { profile } from '../profile';
 import { LabUpdates } from '../updates';
 import { useState, useCallback, useRef } from 'react';
@@ -21,7 +22,8 @@ import { Button } from '../inventory/ui';
 export default function Screen() {
   const [list, setList] = useState<Entry[]>([]);
   const [busy, setBusy] = useState(false);
-  const [settings, setSettings] = useState(false);
+  const memory = useNavigationMemory();
+  const [settings, setSettings] = useState(memory.settings);
   const [status, setStatus] = useState('');
   const current = useRef(0);
   useFocusEffect(
@@ -77,14 +79,17 @@ export default function Screen() {
       <ScrollView contentContainerStyle={s.content}>
         <Text style={s.title}>Mais</Text>
         <Text style={s.label}>
-          A Minha Casa · LAB 0.1.4 · Framework 0.5.0 · Fase 2.2.5
+          A Minha Casa · LAB 0.1.4 · Framework 0.5.0 · Fase 2.2.6
         </Text>
         <LabUpdates />
         <Button
           label="Definições do inventário"
           secondary
           disabled={busy}
-          onPress={() => setSettings(true)}
+          onPress={() => {
+            memory.openSettings();
+            setSettings(true);
+          }}
         />
         {profile() === 'demo' && (
           <Button

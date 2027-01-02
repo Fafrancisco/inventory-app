@@ -1,5 +1,9 @@
 # A Minha Casa · LAB 0.1.4
 
+## OTA 2.2.6 · Retomar a sessão
+
+Com uma sessão guardada, o pedido de desbloqueio aparece ao abrir, ao regressar do segundo plano e após o tempo de inatividade. Cancelar permite repetir manualmente. O cadeado manual mantém a casa fechada. Testar o regresso a Finanças → Bancos e a Mais → Definições. A app só memoriza os nomes dos ecrãs no mesmo processo e para o mesmo perfil. Não recupera dados dos formulários nem repete operações.
+
 ## Bancos e dispositivos · Protocolo v2
 
 Instala o APK ARM64 0.1.4 sobre a versão 0.1.3, sem remover a aplicação. O novo módulo nativo usa Android Keystore com biometria forte por pedido (Android 11 ou superior). O runtime OTA passa a house-lab-014. A versão 0.1.3 não consegue autorizar pedidos bancários v2.

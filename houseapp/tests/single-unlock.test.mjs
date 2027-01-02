@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-import { screenGate, lifetime } from '../src/security.ts';
+import { screenGate, lifetime, navigationMemory } from '../src/security.ts';
 
 test('returning to Finance reuses app access and the wallet locks the whole app', async () => {
   let focused = true,
@@ -102,11 +102,11 @@ test('app background invalidates the house and requires a fresh unlock', async (
       },
     },
     '@fafrancisco/core': await import('@fafrancisco/core'),
-    './security': { screenGate },
+    './security': { screenGate, navigationMemory },
     './device': {
       verifyDevice: async () => {
         verified++;
-        return true;
+        return verified !== 3;
       },
     },
     './google': {
@@ -152,16 +152,56 @@ test('app background invalidates the house and requires a fresh unlock', async (
   render();
   const clean = setup();
   await flush();
-  findButton(render()).onPress();
-  await flush();
+  assert.equal(verified, 1);
   assert.equal(render().type, 'Access');
+  const memory = render().value.navigation;
+  memory.visit('finance');
+  memory.wallet('Bancos');
   background('background');
   assert.equal(closed, 1);
+  assert.ok(findButton(render()));
   background('active');
-  assert.equal(verified, 1);
+  background('active');
+  await flush();
+  assert.equal(verified, 2);
+  assert.equal(render().value.navigation.tab, 'finance');
+  assert.equal(render().value.navigation.finance, 'Bancos');
+  background('background');
+  background('active');
+  await flush();
+  assert.equal(verified, 3);
+  background('active');
+  await flush();
+  assert.equal(verified, 3);
   findButton(render()).onPress();
   await flush();
+  assert.equal(verified, 4);
   assert.equal(render().type, 'Access');
-  assert.equal(verified, 2);
+  render().value.lock();
+  assert.ok(findButton(render()));
   clean();
+});
+test('navigation hints are restricted to screens and cleared across accounts', () => {
+  const memory = navigationMemory();
+  memory.bind('first');
+  for (const tab of ['index', 'inventory', 'shopping', 'more', 'finance']) {
+    memory.visit(tab);
+    memory.bind('first');
+    assert.equal(memory.tab, tab);
+  }
+  memory.wallet('Movimentos');
+  assert.equal(memory.finance, 'Movimentos');
+  memory.wallet('private draft');
+  assert.equal(memory.finance, 'Resumo');
+  memory.visit('more');
+  memory.openSettings();
+  assert.ok(memory.settings);
+  memory.bind('second');
+  assert.equal(memory.tab, 'index');
+  assert.equal(memory.settings, false);
+  memory.visit('finance');
+  memory.wallet('Bancos');
+  memory.reset();
+  assert.equal(memory.finance, 'Resumo');
+  assert.equal(memory.tab, 'index');
 });

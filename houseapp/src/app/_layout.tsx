@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Keyboard } from 'react-native';
 import { UI } from '../controls';
-import { Profiles } from '../access';
+import { Profiles, useNavigationMemory } from '../access';
 import { Tabs } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -19,35 +19,45 @@ export default function Layout() {
     <SafeAreaProvider>
       <StatusBar style="dark" />
       <Profiles>
-        <Tabs
-          screenOptions={{ headerShown: false }}
-          tabBar={({ state, emitter, navigateToTab, insets }) => (
-            <Navigation
-              bottom={insets.bottom ?? 0}
-              current={state.routes[state.index].name}
-              select={(name) => {
-                const route = state.routes.find((r) => r.name === name);
-                if (!route) return;
-                const event = emitter.emit({
-                  type: 'tabPress',
-                  target: route.key,
-                  canPreventDefault: true,
-                });
-                if (
-                  !event.defaultPrevented &&
-                  route !== state.routes[state.index]
-                )
-                  navigateToTab(route.key);
-              }}
-            />
-          )}
-        >
-          {areas.map(([name, title]) => (
-            <Tabs.Screen key={name} name={name} options={{ title }} />
-          ))}
-        </Tabs>
+        <HouseTabs />
       </Profiles>
     </SafeAreaProvider>
+  );
+}
+
+function HouseTabs() {
+  const memory = useNavigationMemory();
+  const [start] = useState(memory.tab);
+  // Expo Router uses the first declared screen as the default tab.
+  const ordered = [
+    ...areas.filter(([name]) => name === start),
+    ...areas.filter(([name]) => name !== start),
+  ];
+  return (
+    <Tabs
+      screenOptions={{ headerShown: false }}
+      tabBar={({ state, emitter, navigateToTab, insets }) => (
+        <Navigation
+          bottom={insets.bottom ?? 0}
+          current={state.routes[state.index].name}
+          select={(name) => {
+            const route = state.routes.find((r) => r.name === name);
+            if (!route) return;
+            const event = emitter.emit({
+              type: 'tabPress',
+              target: route.key,
+              canPreventDefault: true,
+            });
+            if (!event.defaultPrevented && route !== state.routes[state.index])
+              navigateToTab(route.key);
+          }}
+        />
+      )}
+    >
+      {ordered.map(([name, title]) => (
+        <Tabs.Screen key={name} name={name} options={{ title }} />
+      ))}
+    </Tabs>
   );
 }
 
@@ -60,6 +70,19 @@ function Navigation({
   current: string;
   select: (name: string) => void;
 }) {
+  const memory = useNavigationMemory();
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    // Expo may supply an existing route when the navigator mounts again.
+    if (first.current) {
+      first.current = false;
+      if (current !== memory.tab && memory.tab !== 'index') {
+        select(memory.tab);
+        return;
+      }
+    }
+    memory.visit(current);
+  }, [memory, current, select]);
   const [hidden, hide] = useState(Keyboard.isVisible());
   useEffect(() => {
     const a = Keyboard.addListener('keyboardDidShow', () => hide(true)),

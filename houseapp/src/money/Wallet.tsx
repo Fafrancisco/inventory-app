@@ -1,3 +1,4 @@
+import { useNavigationMemory } from '../access';
 import { Banks } from './Banks';
 import { UI } from '../controls';
 import { useEffect, useRef, useState, useMemo } from 'react';
@@ -128,7 +129,8 @@ export function Wallet({ lock }: { lock: () => void }) {
     [notice, msg] = useState(''),
     [last, setLast] = useState(''),
     [failed, fail] = useState(false);
-  const [page, setPage] = useState('Resumo'),
+  const memory = useNavigationMemory();
+  const [page, setPage] = useState<string>(memory.finance),
     [month, setMonth] = useState(today().slice(0, 7)),
     [account, choose] = useState(0),
     [filter, setFilter] = useState(0),
@@ -174,6 +176,7 @@ export function Wallet({ lock }: { lock: () => void }) {
     scroll.current?.scrollTo({ y: 0, animated: false });
   }
   function go(p: string) {
+    memory.wallet(p);
     setPage(p);
     msg('');
     setName('');
